@@ -33,6 +33,15 @@ for more information on sending pull requests.
 Lastly, please follow the [pull request template](PULL_REQUEST_TEMPLATE.md) when
 submitting a pull request!
 
+## Android UI Tests
+
+The build-and-test workflow runs functional tests on Android API 29. With an API 29
+emulator connected, run `make functional-test-coverage` to match that test task.
+Native accessibility tests must wait for the specific visible, enabled control
+and its click action, not just related view-model state or another node appearing.
+Keep waits bounded and report the target control when they time out; do not retry
+accepted clicks or replace synchronization with fixed sleeps.
+
 ## From Contributor To Committer
 
 We love contributions from our community! If you'd like to go a step beyond contributor
