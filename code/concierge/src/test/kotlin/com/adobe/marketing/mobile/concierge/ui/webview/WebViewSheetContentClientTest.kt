@@ -66,6 +66,16 @@ class WebViewSheetContentClientTest {
     // ---- shouldOverrideUrlLoading (String overload) ----
 
     @Test
+    fun `input URL tracker ignores internal navigations and detects source URL changes`() {
+        val tracker = InputUrlChangeTracker()
+
+        assertTrue(tracker.didChange("https://example.com/start"))
+        assertFalse(tracker.didChange("https://example.com/start"))
+        assertTrue(tracker.didChange("https://example.com/next"))
+        assertTrue(tracker.didChange("https://example.com/start"))
+    }
+
+    @Test
     fun `URL with no scheme calls tryOpenWithSystemHandler`() {
         // Note: the Uri.parse mock in setUp extracts the scheme via substringBefore(':', "").
         // When no colon is present (no scheme delimiter), substringBefore returns the

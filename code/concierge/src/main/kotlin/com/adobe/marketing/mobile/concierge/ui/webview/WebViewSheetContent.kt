@@ -56,6 +56,7 @@ internal fun WebViewSheetContent(
 ) {
     val context = LocalContext.current
     val client = remember(context) { SecureSheetWebViewClient(context) }
+    val inputUrlTracker = remember(context) { InputUrlChangeTracker() }
 
     Box(modifier = modifier.fillMaxSize()) {
         AndroidView(
@@ -81,13 +82,23 @@ internal fun WebViewSheetContent(
             },
             update = { webView ->
                 webView.setBackgroundColor(AndroidColor.TRANSPARENT)
-                if (webView.url != url && isAllowedUrlScheme(url)) {
+                if (inputUrlTracker.didChange(url) && isAllowedUrlScheme(url)) {
                     client.onInitialLoad()
                     webView.loadUrl(url)
                 }
             },
             modifier = Modifier.fillMaxSize()
         )
+    }
+}
+
+internal class InputUrlChangeTracker {
+    private var lastInputUrl: String? = null
+
+    fun didChange(url: String): Boolean {
+        if (lastInputUrl == url) return false
+        lastInputUrl = url
+        return true
     }
 }
 
