@@ -568,6 +568,87 @@ class ThemeParserTest {
     }
 
     @Test
+    fun `parseThemeTokens parses message typography keys`() {
+        val json = """
+            {
+                "theme": {
+                    "--message-font-size": "18px",
+                    "--message-font-weight": "600",
+                    "--message-concierge-link-font-weight": "700",
+                    "--message-concierge-link-underline": "false"
+                }
+            }
+        """.trimIndent()
+
+        val tokens = ThemeParser.parseThemeTokens(json)
+        val typography = tokens?.typography
+
+        assertNotNull(typography)
+        assertEquals(18.0, typography?.fontSize)
+        assertEquals(600, typography?.fontWeight)
+        assertEquals(700, typography?.linkFontWeight)
+        assertEquals(false, typography?.linkUnderline)
+    }
+
+    @Test
+    fun `parseThemeTokens defaults linkUnderline to true when key is missing`() {
+        val json = """
+            {
+                "theme": {
+                    "--message-font-size": "16px"
+                }
+            }
+        """.trimIndent()
+
+        val tokens = ThemeParser.parseThemeTokens(json)
+
+        assertNotNull(tokens?.typography)
+        assertEquals(true, tokens?.typography?.linkUnderline)
+        assertNull(tokens?.typography?.linkFontWeight)
+        assertNull(tokens?.typography?.fontWeight)
+    }
+
+    @Test
+    fun `invalid message weights leave overrides unset without losing valid settings`() {
+        for (key in listOf("--message-font-weight", "--message-concierge-link-font-weight")) {
+            for (value in listOf("0", "-1", "1001", "heavy", "NaN", "Infinity", "500.5", "")) {
+                val tokens = ThemeParser.parseThemeTokens(
+                    """{"theme":{"$key":"$value","--message-font-size":"18px"}}"""
+                )
+                assertNotNull("$key=$value must not reject the entire theme", tokens)
+                assertEquals(18.0, tokens?.typography?.fontSize)
+                assertNull("$key=$value", tokens?.typography?.fontWeight)
+                assertNull("$key=$value", tokens?.typography?.linkFontWeight)
+            }
+        }
+    }
+
+    @Test
+    fun `valid message weights include Compose boundaries and named values`() {
+        for ((value, expected) in mapOf("1" to 1, "1000" to 1000, "600" to 600, "normal" to 400, "bold" to 700)) {
+            val tokens = ThemeParser.parseThemeTokens(
+                """{"theme":{"--message-font-weight":"$value","--message-concierge-link-font-weight":"$value"}}"""
+            )
+            assertEquals(expected, tokens?.typography?.fontWeight)
+            assertEquals(expected, tokens?.typography?.linkFontWeight)
+        }
+    }
+
+    @Test
+    fun `invalid message sizes leave size unset without losing valid settings`() {
+        for (value in listOf("0", "0px", "-12px", "NaN", "Infinity", "-Infinity", "1e309", "1e100", "1e-100", "large", "")) {
+            val tokens = ThemeParser.parseThemeTokens(
+                """{"theme":{"--message-font-size":"$value","--message-font-weight":"600"}}"""
+            )
+            assertNotNull(value, tokens)
+            assertNull(value, tokens?.typography?.fontSize)
+            assertEquals(600, tokens?.typography?.fontWeight)
+        }
+        val tokens = ThemeParser.parseThemeTokens("""{"theme":{"--message-font-size":"17.5px"}}""")
+        assertEquals(17.5, tokens?.typography?.fontSize)
+    }
+
+    @Test
     fun `parseThemeJson should handle complex theme with multiple sections`() {
         val json = """
             {
@@ -758,6 +839,44 @@ class ThemeParserTest {
         assertEquals(false, tokens?.behavior?.enableVoiceInput)
         assertEquals(5000, tokens?.behavior?.maxMessageLength)
         assertEquals(1000, tokens?.behavior?.typingIndicatorDelay)
+    }
+
+    @Test
+    fun `parseThemeTokens parses citations behavior showCitationNumbers`() {
+        val json = """
+            {
+                "behavior": {
+                    "citations": {
+                        "showLinkIcon": true,
+                        "showCitationNumbers": false
+                    }
+                }
+            }
+        """.trimIndent()
+
+        val tokens = ThemeParser.parseThemeTokens(json)
+        val citations = tokens?.behavior?.citations
+
+        assertNotNull(citations)
+        assertEquals(true, citations?.showLinkIcon)
+        assertEquals(false, citations?.showCitationNumbers)
+    }
+
+    @Test
+    fun `parseThemeTokens defaults citations showCitationNumbers to true when key is missing`() {
+        val json = """
+            {
+                "behavior": {
+                    "citations": {
+                        "showLinkIcon": true
+                    }
+                }
+            }
+        """.trimIndent()
+
+        val tokens = ThemeParser.parseThemeTokens(json)
+
+        assertEquals(true, tokens?.behavior?.citations?.showCitationNumbers)
     }
 
     @Test
@@ -1856,6 +1975,40 @@ class ThemeParserTest {
     // -----------------------------------------------------------------------
 
     @Test
+    fun `clear icon color should flow from theme JSON to runtime independently of send and mic`() {
+        val json = """
+            {
+                "theme": {
+                    "--input-clear-icon-color": "#FFFFFF",
+                    "--input-send-icon-color": "#FF0000",
+                    "--input-mic-icon-color": "#0000FF"
+                }
+            }
+        """.trimIndent()
+
+        val tokens = ThemeParser.parseThemeTokens(json)
+        assertEquals("#FFFFFF", tokens?.colors?.input?.clearIconColor)
+        val colors = ThemeParser.createColorsFromJson(tokens!!.colors!!, LightConciergeColors)
+        assertEquals(Color.White, colors.clearIconColor)
+        assertEquals(Color.Red, colors.sendIconColor)
+        assertEquals(Color.Blue, colors.micIconColor)
+    }
+
+    @Test
+    fun `omitted or null clear icon color should leave runtime tint unset`() {
+        listOf(
+            """{"theme":{"--input-send-icon-color":"#FF0000"}}""",
+            """{"theme":{"--input-clear-icon-color":null,"--input-send-icon-color":"#FF0000"}}"""
+        ).forEach { json ->
+            val tokens = ThemeParser.parseThemeTokens(json)
+            assertNotNull(tokens?.colors)
+            val colors = ThemeParser.createColorsFromJson(tokens!!.colors!!, LightConciergeColors)
+            assertNull(colors.clearIconColor)
+            assertEquals(Color.Red, colors.sendIconColor)
+        }
+    }
+
+    @Test
     fun `parseThemeJson should parse input icon colors`() {
         val json = """
             {
@@ -2351,4 +2504,3 @@ class ThemeParserTest {
         assertNull(colors.thinkingDotColor)
     }
 }
-

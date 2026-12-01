@@ -130,6 +130,14 @@ The theme JSON file contains these top-level keys:
 | `components` | Non-CSS component overrides (currently feedback dialog only) |
 | `theme` | Visual styling tokens (CSS variables) |
 
+**Custom theme keys.** Unrecognized keys in the `theme` block with a nonempty name after `--`
+are retained as strings (up to 256 keys, values up to 512 characters) and exposed to your own
+composables through `ConciergeTheme.tokens?.cssVariables`, keyed with its `--` prefix.
+Keys and string values are trimmed; empty values are ignored. Numeric values are converted
+to strings; booleans, nulls, objects and arrays are ignored.
+Custom renderers can use this to read their own theme values
+(for example, `--my-card-accent-color`); the SDK does not interpret them.
+
 ---
 
 ## Value Formats
@@ -367,6 +375,11 @@ Feature toggles and interaction configuration.
 | `behavior.privacyNotice.title` | string | `"Privacy Notice"` | Heading shown above the notice body. Blank hides only the heading. When omitted, the SDK uses its `concierge_privacy_notice_title` string resource, which apps can localize. |
 | `behavior.privacyNotice.text` | string | `""` | Notice copy with optional `{Label}` placeholders; absent, empty, or whitespace-only text hides the notice. |
 | `behavior.privacyNotice.links` | array | `[]` | Link objects use the same `{ "text": "...", "url": "..." }` shape as disclaimer links. The first exact label match is used. A link whose URL is blank or malformed renders as plain, unlinked text. |
+| `behavior.privacyNotice.presentation` | string | `"inline"` | `"inline"` shows the full notice; `"collapsible"` starts collapsed and expands in place. |
+| `behavior.privacyNotice.summary` | string | `""` | Optional approved summary for the collapsed notice; blank uses a line-limited preview. |
+| `behavior.privacyNotice.collapsedMaxLines` | positive integer | `3` | Maximum preview lines when no summary is provided; short notices have no toggle. |
+| `behavior.privacyNotice.readMoreLabel` | string | `"Read more"` | Expansion label; omitted uses the localizable `concierge_privacy_notice_read_more` resource. |
+| `behavior.privacyNotice.showLessLabel` | string | `"Show less"` | Collapse label; omitted uses the localizable `concierge_privacy_notice_show_less` resource. |
 
 The notice is informational and does not block submission or require acknowledgment.
 It appears immediately before the first user-authored text message in a conversation,
@@ -379,6 +392,15 @@ Links open through the same handling as other chat links: the host app's link ca
 runs first, then App Links, an in-app web view for `http`/`https`, or the system handler
 for other schemes. `javascript`, `file`, `content`, `intent`, and `data` URLs are ignored.
 Taps are tracked as link clicks with origin `privacyNotice`.
+
+Use `"presentation": "collapsible"` to opt in without changing existing themes. Supply an
+approved `summary` to keep essential information visible; summaries are not truncated.
+Without a summary, the full text is previewed with an ellipsis only when it exceeds
+`collapsedMaxLines`. Expansion pushes subsequent messages down; collapse restores the compact
+card. There is no automatic animation or modal. Links become interactive in the full notice,
+using the same routing and tracking as inline notices. Invalid presentation values and
+nonpositive line limits fail decoding. Select **Demo Theme** in the test app to try sample copy;
+replace it with approved legal copy before release.
 
 > **Strict decoding:** unlike other `behavior` keys, a wrong type anywhere under
 > `privacyNotice` (for example `"title": 42` or `"links": {}`) fails theme decoding, so the
@@ -418,6 +440,8 @@ Taps are tracked as link clicks with origin `privacyNotice`.
 | `behavior.feedback.showCancelButton` | boolean \| null | `null` | Cancel button visibility. `null` = shown for `"modal"`, hidden for `"action"`. Both set to `false` is honored: Submit and (in action mode) drag-down still dismiss. |
 | `behavior.feedback.alwaysDisplay` | boolean | `false` | When `true`, shows the feedback thumbs as soon as the response finishes streaming, bypassing the server's `feedbackEligible` flag. Does not bypass the streaming-complete requirement. |
 
+Before a vote, both thumbs use the concierge message text color. After a vote, the selected thumb uses the primary brand color and the other thumb uses SwiftUI system gray (`#8E8E93`) at 40% opacity. The gray tint is independent of the theme's text color and opacity. This applies to both inline and below-message placement.
+
 ### Citations
 
 | JSON Key | Type | Default | Description |
@@ -429,6 +453,9 @@ Taps are tracked as link clicks with origin `privacyNotice`.
 | `behavior.citations.linkIconStyle.size` | number | `16` | Inline link icon size, in dp. |
 | `behavior.citations.linkIconStyle.spacing` | number | `2` | Gap between link text and its icon, in dp. |
 | `behavior.citations.linkIconStyle.color` | string | `--message-concierge-link-color`, else `--color-text` | Inline link icon tint color (hex). |
+| `behavior.citations.showCitationNumbers` | boolean | `true` | When `false`, hides the inline citation number badges in AI message text. The "Sources" footer below the message still appears. |
+
+**SDK upgrade compatibility:** Adding `showCitationNumbers` to the public `ConciergeCitationsBehavior` data class changes its constructor and generated `copy` signatures. Kotlin source callers can continue using the default parameter, but consumers compiled against the previous SDK must be recompiled against the updated version.
 
 `phoneIcon`/`storeIcon`/`defaultLinkIcon`/`linkIconStyle` only affect links rendered inline within AI message text. The citation list icon (in the expanded sources accordion) is a fixed 14dp size tinted with the citation URL color, and always uses the built-in pop-out icon — only `showLinkIcon` applies to it.
 
@@ -461,6 +488,11 @@ Taps are tracked as link clicks with origin `privacyNotice`.
     "privacyNotice": {
       "title": "Privacy Notice",
       "text": "Your messages are processed by {Company}.",
+      "presentation": "inline",
+      "summary": "",
+      "collapsedMaxLines": 3,
+      "readMoreLabel": "Read more",
+      "showLessLabel": "Show less",
       "links": [
         {"text": "Company", "url": "https://example.com/privacy"}
       ]
@@ -473,7 +505,8 @@ Taps are tracked as link clicks with origin `privacyNotice`.
       "alwaysDisplay": false
     },
     "citations": {
-      "showLinkIcon": true
+      "showLinkIcon": true,
+      "showCitationNumbers": true
     },
     "welcomeCard": {
       "closeButtonAlignment": "start",
@@ -748,7 +781,44 @@ Visual styling using CSS-like variable names. All properties in the `theme` obje
 | CSS Variable | Kotlin Property | Type | Default | Description |
 |--------------|-----------------|------|---------|-------------|
 | `--font-family` | `typography.fontFamily` | `String` | `null` (system font) | Font family name |
-| `--line-height-body` | `typography.lineHeight` | `Double` | `1.0` | Line height multiplier |
+| `--line-height-body` | `typography.lineHeight` / `typography.lineHeightPx` | `Double` | `null` (existing layout defaults) | Unitless multiplier (`"1.5"`) or absolute Android scaled size (`"24px"` maps to 24sp); the `px` suffix is case-insensitive |
+| `--message-font-size` | `typography.fontSize` | `Double` | `null` (Material default) | Message body text size (px); positive and finite when converted to Compose's float size |
+| `--message-font-weight` | `typography.fontWeight` | `Int` | `null` (Material default) | Message body text weight (`1`–`1000`, `normal`, `bold`, `lighter`, `bolder`) |
+| `--message-concierge-link-font-weight` | `typography.linkFontWeight` | `Int?` | `null` (inherits body weight) | Inline hyperlink text weight in concierge messages; same valid range/names as body weight |
+| `--message-concierge-link-underline` | `typography.linkUnderline` | `Boolean` | `true` | Whether inline hyperlinks are underlined (WCAG 1.4.1) |
+
+Body size and weight apply to user and concierge message bodies, and to the privacy
+notice that shares the body style. Link overrides apply to inline concierge response
+links, including links inside lists and blockquotes, not Sources rows or other UI
+links. Markdown headings and code retain their existing specialized styling.
+CSS theme values must be
+strings (for example `"--message-concierge-link-underline": "false"`).
+Malformed or out-of-range sizes and weights are ignored with a warning; existing
+values/defaults are preserved. Markdown-bold links remain at least weight `700`,
+even when the configured link weight is lower. Italic links retain italics.
+Programmatic `ConciergeTypography` values receive the same size/weight validation
+when supplied to `ConciergeTheme`; invalid values fall back to the text style
+defaults. An explicit `--line-height-body` is retained as paragraph styling in
+concierge responses, including list items. Omitting it preserves existing response
+line spacing. For message bubble styles, setting only `--message-font-size` scales
+the inherited `sp` line height proportionally to avoid cramped lines. Inherited
+`em` line heights stay unchanged because they already scale with font size. For example,
+`"24px"` remains 24sp when the body font size changes, whereas `"1.5"` scales with
+that font size. Headings and fenced code blocks retain their existing paragraph
+spacing, including when nested in a list or blockquote.
+Inline code remains part of its surrounding body paragraph.
+Response text and list items use the resolved body font size as their base font
+size so Compose's accessibility font scaling resolves paragraph line height
+consistently with Material text. Body line height remains paragraph-scoped and is
+not reapplied globally to headings or fenced code.
+Programmatic themes can set `lineHeightPx` for an absolute size or `lineHeight`
+for a multiplier; if both are set, `lineHeightPx` takes precedence. Invalid line
+heights are ignored with a warning.
+
+Underlining helps distinguish links but does not replace text/background contrast.
+Check the actual message background: WCAG AA requires at least 4.5:1 for normal
+text, or 3:1 for large text. Heavier weight alone does not improve the contrast
+ratio; the lower threshold applies only when text meets WCAG's large-text criteria.
 
 ### Colors - Primary
 
@@ -813,6 +883,7 @@ Visual styling using CSS-like variable names. All properties in the `theme` obje
 | `--input-outline-gradient-angle` | `colors.input.outlineGradient` | `String` | `"180deg"` | Input border gradient direction |
 | `--input-focus-outline-color` | `colors.input.outlineFocus` | `String` | `"#1976D2"` | Focused input border color (hex) |
 | `--input-send-icon-color` | `colors.input.sendIconColor` | `String?` | `null` | Send button icon color (hex). Falls back to `onSurface` |
+| `--input-clear-icon-color` | `colors.input.clearIconColor` | `String?` | `null` | Clear (X) icon color beside send when text is entered. Falls back to the existing Material content tint. Set to `"#FFFFFF"` for a white icon on dark input backgrounds |
 | `--input-send-arrow-icon-color` | `colors.input.sendArrowIconColor` | `String?` | `null` | Arrow send button icon (arrow) color (hex). Falls back to `onPrimary`. Only used when `sendButtonStyle` is `"arrow"` |
 | `--input-send-arrow-background-color` | `colors.input.sendArrowBackgroundColor` | `String?` | `null` | Arrow send button circle background color (hex). Falls back to `sendIconColor` then `primary`. Only used when `sendButtonStyle` is `"arrow"` |
 | `--input-send-arrow-background-gradient-start-color` | `colors.input.sendArrowBackgroundGradient` | `String?` | `null` | Arrow send button circle gradient start color (hex). See [Gradients](#gradients). Only used when `sendButtonStyle` is `"arrow"` |
@@ -1037,6 +1108,14 @@ Non-CSS `components.feedback` overrides for the feedback dialog.
 
 > **Note:** The notes field is only available in `"modal"` display mode, gated by `components.feedback.positiveNotesEnabled` / `negativeNotesEnabled`.
 
+In modal mode, the form content scrolls while Submit and Cancel (when enabled) remain outside the scrolling area above the keyboard. Use the keyboard's Done action to dismiss it. Hosts using `ConciergeChatView` must configure `android:windowSoftInputMode="adjustResize"`.
+
+The modal blurs the chat behind it on Android 12 (API 31) and later, with a translucent themed backdrop. Older Android versions use a dimmed backdrop instead. Background chat controls are blocked while the modal is open. Tapping the backdrop dismisses the keyboard without closing the feedback form. Action mode is unchanged.
+
+Opening modal feedback clears focus from the chat composer and prevents keyboard navigation into background controls, including controls in populated message lists. In hosts with an Android Back dispatcher, Back dismisses feedback before closing the chat, including when both Cancel and Close are hidden. Vertical padding contracts on short layouts to preserve space for both the scrollable form and the action buttons.
+
+The full-screen chat dialog retains full-display window sizing and delegates system-bar and keyboard insets to the chat layout so the form and actions remain within the usable viewport in landscape. The backdrop and chat's empty-space tap handlers do not add keyboard-focus stops.
+
 ### Layout - Citations
 
 | CSS Variable | Kotlin Property | Type | Default | Description |
@@ -1124,7 +1203,8 @@ Non-CSS `components.feedback` overrides for the feedback dialog.
       "alwaysDisplay": false
     },
     "citations": {
-      "showLinkIcon": false
+      "showLinkIcon": false,
+      "showCitationNumbers": true
     },
     "welcomeCard": {
       "closeButtonAlignment": "start",
@@ -1311,6 +1391,7 @@ Non-CSS `components.feedback` overrides for the feedback dialog.
     "--input-text-color": "#000000",
     "--input-focus-outline-color": "#1976D2",
     "--input-send-icon-color": "#000000",
+    "--input-clear-icon-color": null,
     "--input-send-arrow-icon-color": "#FFFFFF",
     "--input-send-arrow-background-color": "#1976D2",
     "--input-send-arrow-background-gradient-start-color": "#1976D2",
@@ -1486,6 +1567,11 @@ This section documents which properties are fully implemented, partially impleme
 | `behavior.privacyNotice.title` | ✅ | Optional heading; blank hides only the heading | `PrivacyNoticeView` |
 | `behavior.privacyNotice.text` | ✅ | First user-message transcript notice; blank body hides the card | `MessageList` → `PrivacyNoticeView` |
 | `behavior.privacyNotice.links` | ✅ | Brace placeholders share the disclaimer formatter; links use the shared chat link handling with origin `privacyNotice` | `PrivacyNoticeView` |
+| `behavior.privacyNotice.presentation` | ✅ | Opt-in inline expansion | `PrivacyNoticeView` |
+| `behavior.privacyNotice.summary` | ✅ | Authored collapsed summary | `PrivacyNoticeView` |
+| `behavior.privacyNotice.collapsedMaxLines` | ✅ | Overflow-aware preview | `PrivacyNoticeView` |
+| `behavior.privacyNotice.readMoreLabel` | ✅ | Localizable expansion label | `PrivacyNoticeView` |
+| `behavior.privacyNotice.showLessLabel` | ✅ | Localizable collapse label | `PrivacyNoticeView` |
 
 ### Disclaimer
 
@@ -1530,6 +1616,7 @@ This section documents which properties are fully implemented, partially impleme
 | `behavior.citations.storeIcon` | ✅ | Icon for inline links with `kind: "store"` | `LinkHintUiUtils` |
 | `behavior.citations.defaultLinkIcon` | ✅ | Icon for inline links with any other/unmatched `kind` | `LinkHintUiUtils` |
 | `behavior.citations.linkIconStyle` | ✅ | Size/spacing/color for inline link icons | `ConciergeResponse` |
+| `behavior.citations.showCitationNumbers` | ✅ | Inline citation number badges in AI message text; Sources footer unaffected | `ConciergeResponse` |
 
 ### Arrays
 
@@ -1550,7 +1637,11 @@ This section documents which properties are fully implemented, partially impleme
 | CSS Variable | Status | Notes | Used In |
 |--------------|--------|-------|---------|
 | `--font-family` | ⚠️ | Parsed but not implemented | - |
-| `--line-height-body` | ✅ | Body text line height | All text components via `ConciergeStyles.withThemeTypography` |
+| `--line-height-body` | ✅ | Explicit message body line height | `ConciergeStyles.withThemeTypography`; response paragraph styling via `MarkdownParser` |
+| `--message-font-size` | ✅ | Message body text size | `ConciergeStyles.withThemeTypography` |
+| `--message-font-weight` | ✅ | Message body text weight | `ConciergeStyles.withThemeTypography` |
+| `--message-concierge-link-font-weight` | ✅ | Inline link text weight | `MarkdownRenderer` link renderers |
+| `--message-concierge-link-underline` | ✅ | Inline link underline | `MarkdownRenderer` link renderers |
 | `--input-font-size` | ✅ | Input field text size | `ChatTextField` |
 | `--citations-desktop-button-font-size` | ✅ | Citation pill text size | `CircularCitation` |
 | `--disclaimer-font-size` | ✅ | Disclaimer text size | `ConciergeDisclaimer` (DisclaimerStyle) |
@@ -1604,6 +1695,7 @@ These colors are used internally by composables but cannot be customized in them
 | `--input-outline-gradient-angle` | ✅ | Input border gradient direction | `ChatInputPanel` |
 | `--input-focus-outline-color` | ✅ | Input field focused border color | `ChatInputPanel` |
 | `--input-send-icon-color` | ✅ | Send button icon color (default style tint) | `SendButton` |
+| `--input-clear-icon-color` | ✅ | Clear (X) icon tint, with or without voice input enabled | `InputActionButtons` |
 | `--input-send-arrow-icon-color` | ✅ | Arrow send button icon color (arrow style only) | `SendButton` |
 | `--input-send-arrow-background-color` | ✅ | Arrow send button circle background (arrow style only) | `SendButton` |
 | `--input-send-arrow-background-gradient-start-color` | ✅ | Arrow send button circle gradient start color | `SendButton` |
