@@ -216,7 +216,12 @@ internal object ThemeParser {
         // Apply each CSS variable to the theme
         themeBlock.forEach { (key, value) ->
             val cssKey = key as? String ?: return@forEach
-            val cssValue = value as? String ?: return@forEach
+            // Numbers are accepted too, so `"--my-card-width": 140` isn't silently dropped.
+            val cssValue = when (value) {
+                is String -> value
+                is Number -> value.toString()
+                else -> return@forEach
+            }
             
             theme = CSSKeyMapper.apply(cssKey, cssValue, theme)
         }
@@ -355,6 +360,7 @@ internal object ThemeParser {
             inputOutlineFocus = themeColors.input?.outlineFocus?.toComposeColor(),
             micButtonColor = themeColors.primaryColors?.text?.toComposeColor() ?: defaultColors.micButtonColor,
             sendIconColor = themeColors.input?.sendIconColor?.toComposeColor(),
+            clearIconColor = themeColors.input?.clearIconColor?.toComposeColor(),
             sendArrowIconColor = themeColors.input?.sendArrowIconColor?.toComposeColor(),
             sendArrowBackgroundColor = themeColors.input?.sendArrowBackgroundColor?.toComposeColor(),
             sendArrowBackgroundGradient = themeColors.input?.sendArrowBackgroundGradient.toConciergeGradient(),
@@ -498,7 +504,8 @@ internal object ThemeParser {
                 phoneIcon = DataReader.optString(it, "phoneIcon", null),
                 storeIcon = DataReader.optString(it, "storeIcon", null),
                 defaultLinkIcon = DataReader.optString(it, "defaultLinkIcon", null),
-                linkIconStyle = linkIconStyle
+                linkIconStyle = linkIconStyle,
+                showCitationNumbers = DataReader.optBoolean(it, "showCitationNumbers", true)
             )
         }
 
@@ -581,7 +588,31 @@ internal object ThemeParser {
             }
             else -> throw IllegalArgumentException("behavior.privacyNotice.links must be an array or null")
         }
-        return PrivacyNoticeConfig(title = title, text = text, links = links)
+        val presentation = when (privacyNoticeString(noticeMap, "presentation")) {
+            null, "inline" -> PrivacyNoticePresentation.INLINE
+            "collapsible" -> PrivacyNoticePresentation.COLLAPSIBLE
+            else -> throw IllegalArgumentException("behavior.privacyNotice.presentation must be inline or collapsible")
+        }
+        val collapsedMaxLines = when (val lines = noticeMap["collapsedMaxLines"]) {
+            null -> 3
+            is Number -> {
+                require(lines.toDouble() == lines.toInt().toDouble() && lines.toInt() > 0) {
+                    "behavior.privacyNotice.collapsedMaxLines must be a positive integer"
+                }
+                lines.toInt()
+            }
+            else -> throw IllegalArgumentException("behavior.privacyNotice.collapsedMaxLines must be a positive integer")
+        }
+        return PrivacyNoticeConfig(
+            title = title,
+            text = text,
+            links = links,
+            presentation = presentation,
+            summary = privacyNoticeString(noticeMap, "summary") ?: "",
+            collapsedMaxLines = collapsedMaxLines,
+            readMoreLabel = privacyNoticeString(noticeMap, "readMoreLabel"),
+            showLessLabel = privacyNoticeString(noticeMap, "showLessLabel")
+        )
     }
 
     private fun privacyNoticeString(map: Map<*, *>, key: String): String? =
