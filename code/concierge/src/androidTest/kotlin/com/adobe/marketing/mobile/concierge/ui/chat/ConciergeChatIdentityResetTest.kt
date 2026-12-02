@@ -112,6 +112,54 @@ class ConciergeChatIdentityResetTest {
         verifyFullscreenChat(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, Configuration.ORIENTATION_LANDSCAPE)
     }
 
+    @Test
+    fun nativeClick_waitsForControlToAppear() {
+        val visible = mutableStateOf(false)
+        var clicks = 0
+        scenario.onActivity { activity ->
+            activity.setContent {
+                if (visible.value) {
+                    Button(onClick = { clicks++ }) { Text("Delayed control") }
+                }
+            }
+        }
+        await("removed host trigger") { nativeNode { it.text?.toString() == "Open test chat" } == null }
+        scenario.onActivity { activity ->
+            activity.window.decorView.postDelayed({ visible.value = true }, 500)
+        }
+
+        clickNative("delayed control") { it.text?.toString() == "Delayed control" }
+
+        await("single delayed control click") {
+            var actual = 0
+            scenario.onActivity { actual = clicks }
+            actual == 1
+        }
+    }
+
+    @Test
+    fun nativeClick_waitsForControlToBecomeEnabled() {
+        val enabled = mutableStateOf(false)
+        var clicks = 0
+        scenario.onActivity { activity ->
+            activity.setContent {
+                Button(onClick = { clicks++ }, enabled = enabled.value) { Text("Disabled control") }
+            }
+        }
+        await("disabled control") { nativeNode { it.text?.toString() == "Disabled control" } != null }
+        scenario.onActivity { activity ->
+            activity.window.decorView.postDelayed({ enabled.value = true }, 500)
+        }
+
+        clickNative("enabled control") { it.text?.toString() == "Disabled control" }
+
+        await("single enabled control click") {
+            var actual = 0
+            scenario.onActivity { actual = clicks }
+            actual == 1
+        }
+    }
+
     private fun setOrientation(requested: Int, expected: Int) {
         scenario.onActivity { it.requestedOrientation = requested }
         await("activity orientation $expected") {
@@ -125,12 +173,12 @@ class ConciergeChatIdentityResetTest {
 
     private fun verifyFullscreenChat(requested: Int, expected: Int) {
         setOrientation(requested, expected)
-        clickNative { it.text?.toString() == "Open test chat" }
+        clickNative("open chat") { it.text?.toString() == "Open test chat" }
         await("chat dialog") { dialogRoots().size == 1 }
         val root = dialogRoots().single()
         assertFullscreenDialog(root)
         await("chat composer") { composer() != null }
-        clickNative { it.isEditable }
+        clickNative("chat composer") { it.isEditable }
         await("composer keyboard") {
             ViewCompat.getRootWindowInsets(root)?.isVisible(WindowInsetsCompat.Type.ime()) == true
         }
@@ -144,15 +192,15 @@ class ConciergeChatIdentityResetTest {
             scenario.onActivity { vm.processEvent(FeedbackEvent.ThumbsDown("test-id")) }
             await("$mode feedback") { nativeNode { it.text?.toString() == "Your feedback is appreciated" } != null }
             assertFullscreenDialog(root)
-            clickNative { it.contentDescription?.toString() == "Close" }
+            clickNative("$mode feedback close") { it.contentDescription?.toString() == "Close" }
             await("dismissed $mode feedback") { vm.state.value.feedback == null && dialogRoots().size == 1 }
             assertSame(root, dialogRoots().single())
             assertFullscreenDialog(root)
             assertTrue(vm.isConciergeActive.value)
         }
-        clickNative { it.contentDescription?.toString() == "Close chat" }
+        clickNative("close chat after feedback") { it.contentDescription?.toString() == "Close chat" }
         await("closed chat") { dialogRoots().isEmpty() && !vm.isConciergeActive.value }
-        clickNative { it.text?.toString() == "Open test chat" }
+        clickNative("reopen chat") { it.text?.toString() == "Open test chat" }
         await("reopened chat") { dialogRoots().size == 1 }
         assertFullscreenDialog(dialogRoots().single())
     }
@@ -184,7 +232,7 @@ class ConciergeChatIdentityResetTest {
     fun modalFeedback_productionDialog_landscapeKeyboardKeepsEditorAndActionsVisible() {
         setOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, Configuration.ORIENTATION_LANDSCAPE)
         setFeedbackTheme("modal", extraJson = ""","components":{"feedback":{"negativeNotesEnabled":true}}""")
-        clickNative { it.text?.toString() == "Open test chat" }
+        clickNative("open chat") { it.text?.toString() == "Open test chat" }
         await("chat dialog") { dialogRoots().size == 1 }
         scenario.onActivity { vm.processEvent(FeedbackEvent.ThumbsDown("test-id")) }
         await("feedback modal") { nativeNode { it.text?.toString() == "Your feedback is appreciated" } != null }
@@ -194,7 +242,7 @@ class ConciergeChatIdentityResetTest {
                 false
             } else true
         }
-        clickNative { it.isEditable }
+        clickNative("feedback notes") { it.isEditable }
         await("dialog keyboard") {
             ViewCompat.getRootWindowInsets(dialogRoots().single())?.isVisible(WindowInsetsCompat.Type.ime()) == true
         }
@@ -243,7 +291,7 @@ class ConciergeChatIdentityResetTest {
         requireNotNull(nativeNode { it.isScrollable }).getBoundsInScreen(form)
         assertTrue("Landscape IME must exercise a compact usable form: $form",
             form.height() >= 48 * density && form.height() <= 200 * density)
-        clickNative { it.text?.toString() == "Cancel" }
+        clickNative("cancel landscape feedback") { it.text?.toString() == "Cancel" }
         await("closed landscape feedback and keyboard") {
             vm.state.value.feedback == null &&
                 ViewCompat.getRootWindowInsets(root)?.isVisible(WindowInsetsCompat.Type.ime()) == false
@@ -254,14 +302,14 @@ class ConciergeChatIdentityResetTest {
     @Test
     fun actionFeedback_rendersRealSheetAndDismissesWithoutClosingChat() {
         setFeedbackTheme("action")
-        clickNative { it.text?.toString() == "Open test chat" }
+        clickNative("open chat") { it.text?.toString() == "Open test chat" }
         await("chat dialog") { dialogRoots().size == 1 }
         scenario.onActivity { vm.processEvent(FeedbackEvent.ThumbsDown("test-id")) }
         await("real action sheet") {
             dialogRoots().size == 2 && nativeNode { it.text?.toString() == "Your feedback is appreciated" } != null
         }
         assertTrue(composer() == null)
-        clickNative { it.contentDescription?.toString() == "Close" }
+        clickNative("action feedback close") { it.contentDescription?.toString() == "Close" }
         await("dismissed sheet with chat retained") { dialogRoots().size == 1 && vm.state.value.feedback == null }
         assertTrue(vm.isConciergeActive.value)
     }
@@ -269,7 +317,7 @@ class ConciergeChatIdentityResetTest {
     @Test
     fun modalFeedback_backDismissesFeedbackWhenCancelAndCloseAreHidden() {
         setFeedbackTheme("modal", hideDismissButtons = true)
-        clickNative { it.text?.toString() == "Open test chat" }
+        clickNative("open chat") { it.text?.toString() == "Open test chat" }
         await("chat dialog") { dialogRoots().size == 1 }
         scenario.onActivity { vm.processEvent(FeedbackEvent.ThumbsDown("test-id")) }
         await("feedback modal") { nativeNode { it.text?.toString() == "Your feedback is appreciated" } != null }
@@ -391,13 +439,25 @@ class ConciergeChatIdentityResetTest {
         return null
     }
 
-    private fun clickNative(predicate: (AccessibilityNodeInfo) -> Boolean) {
-        var node: AccessibilityNodeInfo? = requireNotNull(nativeNode(predicate))
-        while (node != null && node.actionList.none { it.id == AccessibilityNodeInfo.ACTION_CLICK }) {
-            node = node.parent
+    private fun clickNative(description: String, predicate: (AccessibilityNodeInfo) -> Boolean) {
+        var match: AccessibilityNodeInfo? = null
+        var candidate: AccessibilityNodeInfo? = null
+        await("clickable $description", diagnostics = { "last match=$match; last candidate=$candidate" }) {
+            var node = nativeNode(predicate)
+            match = node
+            while (node != null) {
+                if (!node.refresh()) {
+                    node = null
+                    break
+                }
+                if (node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK }) break
+                node = node.parent
+            }
+            candidate = node
+            node != null && node.isVisibleToUser && node.isEnabled
         }
-        val clickable = requireNotNull(node) { "No clickable native accessibility ancestor" }
-        assertTrue("Native click rejected: $clickable", clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        val clickable = requireNotNull(candidate)
+        assertTrue("Native click rejected for $description: $clickable", clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK))
     }
 
     private fun await(description: String, diagnostics: () -> String = { "" }, condition: () -> Boolean) {
@@ -429,7 +489,7 @@ class ConciergeChatIdentityResetTest {
 
     @Test
     fun mountedDialogKeepsWindowAndTrackingAcrossIdentityReset() {
-        clickNative { it.text?.toString() == "Open test chat" }
+        clickNative("open chat") { it.text?.toString() == "Open test chat" }
         await("mounted production dialog and enabled composer") {
             dialogRoots().size == 1 && composer()?.node?.isEnabled == true
         }
@@ -466,7 +526,7 @@ class ConciergeChatIdentityResetTest {
             composer()?.node?.text?.toString() == "fresh draft"
         }
         assertTracking(1, 0)
-        clickNative { it.contentDescription?.toString() == "Close chat" }
+        clickNative("close chat after identity reset") { it.contentDescription?.toString() == "Close chat" }
         await("explicitly dismissed dialog") { dialogRoots().isEmpty() && composer() == null }
         assertTracking(1, 1)
     }
@@ -525,14 +585,14 @@ class ConciergeChatIdentityResetTest {
             dialogRoots().size == 1 && composer()?.node?.isEnabled == true
         }
         assertTracking(1, 0)
-        clickNative { it.contentDescription?.toString() == "Close chat" }
+        clickNative("close first chat presentation") { it.contentDescription?.toString() == "Close chat" }
         await("explicitly closed first presentation") { dialogRoots().isEmpty() }
         assertTracking(1, 1)
     }
 
     @Test
     fun ordinaryConfigurationAndIdentityLossStillRemovePresentedDialog() {
-        clickNative { it.text?.toString() == "Open test chat" }
+        clickNative("open chat") { it.text?.toString() == "Open test chat" }
         await("initial ready dialog") { dialogRoots().size == 1 && composer()?.node?.isEnabled == true }
         val initialRoot = dialogRoots().single()
         assertTracking(1, 0)
@@ -554,7 +614,7 @@ class ConciergeChatIdentityResetTest {
             dialogRoots().size == 1 && composer()?.node?.isEnabled == true
         }
         assertTracking(3, 2)
-        clickNative { it.contentDescription?.toString() == "Close chat" }
+        clickNative("close restored chat") { it.contentDescription?.toString() == "Close chat" }
         await("explicitly closed restored presentation") { dialogRoots().isEmpty() }
         assertTracking(3, 3)
     }
