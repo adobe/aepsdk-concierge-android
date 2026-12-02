@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### WebView app routing
+
+On Android 7.0 and later, WebView app handoffs for HTTP/HTTPS links are limited
+to eligible main-frame navigations. Other non-web schemes require a user gesture,
+including in subframes. Initial main-frame server redirects may also be treated
+as user-initiated. Android 6.0 and lower retain legacy routing because WebView
+does not expose gesture metadata. The library manifest also declares HTTP/HTTPS
+package-visibility queries so Android can discover eligible App Link handlers
+in the host app.
+
 ### Message typography
 
 Added optional message body size/weight and inline link weight/underline theme
