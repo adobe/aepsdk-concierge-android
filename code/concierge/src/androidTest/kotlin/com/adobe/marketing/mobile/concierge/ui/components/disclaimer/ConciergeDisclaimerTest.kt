@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
 import com.adobe.marketing.mobile.concierge.ui.theme.ConciergeStyles
 import com.adobe.marketing.mobile.concierge.ui.theme.ConciergeTheme
 import com.adobe.marketing.mobile.concierge.ui.theme.ConciergeThemeData
@@ -76,6 +77,27 @@ class ConciergeDisclaimerTest {
         }
         composeTestRule.runOnIdle {
             assertEquals(expectedColor, resolvedStyle.linkTextColor)
+            assertEquals(TextAlign.Center, resolvedStyle.textAlign)
+        }
+    }
+
+    @Test
+    fun disclaimer_alignmentCanBeConfiguredFromTheme() {
+        val json = """{"theme": {"--disclaimer-text-align": "left"}}"""
+        val theme = ConciergeThemeData(
+            config = requireNotNull(ThemeParser.parseThemeJson(json)),
+            tokens = requireNotNull(ThemeParser.parseThemeTokens(json))
+        )
+        lateinit var resolvedStyle: ConciergeStyles.DisclaimerStyle
+
+        composeTestRule.setContent {
+            ConciergeTheme(theme = theme) {
+                resolvedStyle = ConciergeStyles.disclaimerStyle
+            }
+        }
+
+        composeTestRule.runOnIdle {
+            assertEquals(TextAlign.Start, resolvedStyle.textAlign)
         }
     }
 

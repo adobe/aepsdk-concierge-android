@@ -76,6 +76,13 @@ class CSSKeyMapperTest {
     }
 
     @Test
+    fun `disclaimer text alignment maps to layout`() {
+        val result = CSSKeyMapper.apply("--disclaimer-text-align", "right", emptyTheme)
+
+        assertEquals(ConciergeTextAlignment.END, result.cssLayout?.disclaimerTextAlign)
+    }
+
+    @Test
     fun `apply retains unknown double-dash key in cssVariables and leaves typed tokens unchanged`() {
         val result = CSSKeyMapper.apply("--unknown-key-xyz", "someValue", emptyTheme)
         assertEquals(mapOf("--unknown-key-xyz" to "someValue"), result.cssVariables)

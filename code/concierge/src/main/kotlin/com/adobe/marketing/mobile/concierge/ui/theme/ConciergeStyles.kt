@@ -968,7 +968,8 @@ internal object ConciergeStyles {
         val textColor: Color,
         val linkTextDecoration: TextDecoration,
         val padding: Dp,
-        val linkTextColor: Color = textColor
+        val linkTextColor: Color = textColor,
+        val textAlign: TextAlign = TextAlign.Center
     )
 
     val disclaimerStyle: DisclaimerStyle
@@ -980,6 +981,12 @@ internal object ConciergeStyles {
             val fontWeight = themeTypography?.disclaimerFontWeight?.let { w ->
                 FontWeight(w.coerceIn(100, 900))
             } ?: bodySmall.fontWeight
+            val textAlign = when (ConciergeTheme.tokens?.cssLayout?.disclaimerTextAlign) {
+                ConciergeTextAlignment.START -> TextAlign.Start
+                ConciergeTextAlignment.CENTER -> TextAlign.Center
+                ConciergeTextAlignment.END -> TextAlign.End
+                null -> TextAlign.Center
+            }
             return DisclaimerStyle(
                 textStyle = bodySmall.copy(
                     fontSize = fontSize,
@@ -988,7 +995,8 @@ internal object ConciergeStyles {
                 textColor = themeColors.disclaimerColor ?: themeColors.onSurfaceVariant,
                 linkTextDecoration = TextDecoration.Underline,
                 padding = 8.dp,
-                linkTextColor = themeColors.onSurface
+                linkTextColor = themeColors.onSurface,
+                textAlign = textAlign
             )
         }
 

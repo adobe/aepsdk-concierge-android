@@ -107,6 +107,7 @@ data class ConciergeLayout(
     // Disclaimer layout
     val disclaimerFontSize: Double? = null,
     val disclaimerFontWeight: Int? = null,
+    val disclaimerTextAlign: ConciergeTextAlignment? = null,
     
     // Welcome layout
     val welcomeInputOrder: Int? = null,
