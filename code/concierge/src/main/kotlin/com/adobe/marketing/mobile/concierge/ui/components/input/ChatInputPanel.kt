@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -66,13 +68,13 @@ internal fun ChatInputPanel(
     onSend: (String) -> Unit,
     onVoiceCancel: (() -> Unit)? = null,
     onClear: (() -> Unit)? = null,
-    borderColors: List<Color> = emptyList(),
-    isFocused: Boolean = false
+    borderColors: List<Color> = emptyList()
 ) {
     val style = ConciergeStyles.inputPanelStyle
     val enableVoiceInput = ConciergeTheme.behavior?.enableVoiceInput ?: true
+    val isFocused = remember { mutableStateOf(false) }
 
-    val borderModifier = resolveInputBorder(isFocused, style).toModifier()
+    val borderModifier = resolveInputBorder(isFocused.value, style).toModifier()
 
     Surface(
         modifier = modifier
@@ -121,6 +123,7 @@ internal fun ChatInputPanel(
                 modifier = Modifier.weight(1f),
                 value = text,
                 onValueChange = onTextChange,
+                onFocusChanged = { isFocused.value = it },
                 // The text field is locked while recording, but the action buttons stay enabled so
                 // the recording waveform isn't rendered with the disabled (dimmed) tint.
                 isEnabled = enable && inputState !is UserInputState.Recording,
