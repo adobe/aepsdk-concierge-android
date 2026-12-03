@@ -166,12 +166,20 @@ class FeedbackBackdropTest {
         await("background suggestion") { nodeWithText("Background suggestion") != null }
         assertNotNull(nodeWithText("Background CTA"))
         scenario.onActivity { assertTrue(inputModeManager.requestInputMode(InputMode.Keyboard)) }
-        scenario.onActivity { feedback.value = Feedback("test-id", FeedbackType.POSITIVE) }
-        await("modal feedback") { nodeWithText("Your feedback is appreciated") != null }
-        directionLoop@ for (direction in listOf(
+        var modalOpen = false
+        for (direction in listOf(
             KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_UP,
             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_LEFT
         )) {
+            if (!modalOpen) {
+                submittedFeedback = null
+                scenario.onActivity { feedback.value = Feedback("test-id", FeedbackType.POSITIVE) }
+                await("modal feedback for direction $direction") {
+                    nodeWithText("Your feedback is appreciated") != null
+                }
+                modalOpen = true
+            }
+            var submittedForDirection = false
             for (target in 0 until 12) {
                 repeat(target + 1) { instrumentation.sendKeyDownUpSync(direction) }
                 instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -182,15 +190,18 @@ class FeedbackBackdropTest {
                 }
                 if (feedback.value == null) {
                     val submitted = requireNotNull(submittedFeedback) {
-                        "Only the modal Submit action may dismiss feedback during keyboard traversal"
+                        "Only the modal Submit action may dismiss feedback during $direction traversal"
                     }
                     assertEquals("test-id", submitted.interactionId)
+                    assertEquals(FeedbackType.POSITIVE, submitted.feedbackType)
                     assertTrue(submitted.selectedCategories.isEmpty())
-                    break@directionLoop
+                    modalOpen = false
+                    submittedForDirection = true
+                    break
                 }
             }
+            assertTrue("Modal Submit should be reachable with $direction navigation", submittedForDirection)
         }
-        scenario.onActivity { feedback.value = null }
         await("restored background CTA") { nodeWithText("Background CTA") != null }
         repeat(20) { target ->
             if (backgroundEvents.isEmpty()) {

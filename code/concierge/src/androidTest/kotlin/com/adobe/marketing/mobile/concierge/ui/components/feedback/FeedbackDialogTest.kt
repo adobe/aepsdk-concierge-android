@@ -204,7 +204,10 @@ class FeedbackDialogTest {
             .assertIsEnabled()
             .performClick()
 
-        assertTrue(submittedFeedback?.selectedCategories.isNullOrEmpty())
+        val submitted = requireNotNull(submittedFeedback) { "Submit should invoke onSubmit" }
+        assertEquals("test-id", submitted.interactionId)
+        assertEquals(FeedbackType.POSITIVE, submitted.feedbackType)
+        assertTrue(submitted.selectedCategories.isEmpty())
     }
 
     @Test
@@ -238,7 +241,10 @@ class FeedbackDialogTest {
             .performClick()
         composeTestRule.waitForIdle()
 
-        assertTrue(submittedFeedback?.selectedCategories.isNullOrEmpty())
+        val submitted = requireNotNull(submittedFeedback) { "Submit should invoke onSubmit" }
+        assertEquals("test-id", submitted.interactionId)
+        assertEquals(FeedbackType.POSITIVE, submitted.feedbackType)
+        assertTrue(submitted.selectedCategories.isEmpty())
     }
 
     @Test
