@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -180,8 +181,7 @@ class ChatInputPanelTest {
                     onTextChange = {},
                     inputState = UserInputState.Empty,
                     onMicPressed = {},
-                    onSend = {},
-                    isFocused = false
+                    onSend = {}
                 )
             }
         }
@@ -210,8 +210,7 @@ class ChatInputPanelTest {
                     onTextChange = {},
                     inputState = UserInputState.Empty,
                     onMicPressed = {},
-                    onSend = {},
-                    isFocused = false
+                    onSend = {}
                 )
             }
         }
@@ -244,12 +243,14 @@ class ChatInputPanelTest {
                     onTextChange = {},
                     inputState = UserInputState.Empty,
                     onMicPressed = {},
-                    onSend = {},
-                    isFocused = true
+                    onSend = {}
                 )
             }
         }
 
+        composeTestRule.onNodeWithTag("ChatTextField")
+            .performClick()
+            .assertIsFocused()
         composeTestRule.waitForIdle()
 
         val pixels = composeTestRule.onNodeWithTag("ChatInputPanel").captureToImage().toPixelMap()
@@ -266,6 +267,49 @@ class ChatInputPanelTest {
         assertTrue(
             "expected distinct gradient colors across the focused border, left=$leftBorder right=$rightBorder",
             leftBorder.blue < rightBorder.blue
+        )
+    }
+
+    @Test
+    fun chatInputPanel_focusedEmptyFieldUsesFocusOutlineColor() {
+        val themeData = ConciergeThemeData(
+            config = ConciergeThemeConfig(),
+            tokens = ConciergeThemeTokens(
+                colors = ConciergeThemeColors(
+                    input = ConciergeInputColors(
+                        outline = "#2D3437",
+                        outlineFocus = "#8921FE"
+                    )
+                ),
+                cssLayout = ConciergeLayout(
+                    inputOutlineWidth = 1.0,
+                    inputFocusOutlineWidth = 2.0
+                )
+            )
+        )
+
+        composeTestRule.setContent {
+            ConciergeTheme(theme = themeData) {
+                ChatInputPanel(
+                    modifier = Modifier.testTag("ChatInputPanel"),
+                    text = "",
+                    onTextChange = {},
+                    inputState = UserInputState.Empty,
+                    onMicPressed = {},
+                    onSend = {}
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag("ChatTextField")
+            .performClick()
+            .assertIsFocused()
+
+        val pixels = composeTestRule.onNodeWithTag("ChatInputPanel").captureToImage().toPixelMap()
+        val topBorder = pixels[pixels.width / 2, 0]
+        assertTrue(
+            "expected the focused empty field to use the purple focus outline, was $topBorder",
+            topBorder.blue > topBorder.red && topBorder.red > topBorder.green
         )
     }
 
