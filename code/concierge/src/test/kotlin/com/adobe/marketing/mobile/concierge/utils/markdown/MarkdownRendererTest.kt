@@ -340,6 +340,29 @@ class MarkdownRendererTest {
         assertEquals(FontWeight.Bold, result.spanStyles.single().item.fontWeight)
     }
 
+    private fun nestedHeadingColor(markdown: String, headingColor: Color?): Color {
+        val result = MarkdownRenderer.render(
+            markdown,
+            MarkdownTokenizer.tokenize(markdown),
+            lightColorScheme(),
+            testTextStyle,
+            headingColor = headingColor
+        )
+        val start = result.text.indexOf("Parking options")
+        assertTrue("Heading text missing from \"${result.text}\"", start >= 0)
+        return result.spanStyles.single { it.start == start && it.item.fontSize == 18.sp }.item.color
+    }
+
+    @Test
+    fun `headings nested in lists and block quotes keep per-level colors`() {
+        val tertiary = lightColorScheme().tertiary
+        for (markdown in listOf("- ### Parking options", "> ### Parking options")) {
+            assertEquals(markdown, tertiary, nestedHeadingColor(markdown, headingColor = null))
+            // Documented limitation: the override applies to top-level headings only.
+            assertEquals(markdown, tertiary, nestedHeadingColor(markdown, headingColor = Color.White))
+        }
+    }
+
     @Test
     fun `test render list token`() {
         val markdown = "- List item"
