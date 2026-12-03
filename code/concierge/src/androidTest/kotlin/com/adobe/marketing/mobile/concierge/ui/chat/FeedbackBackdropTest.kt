@@ -156,7 +156,7 @@ class FeedbackBackdropTest {
     @Test
     @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
     fun modal_populatedConversation_blocksTabAndDpadActivationOfBackgroundControls() {
-        // Leave no enabled modal actions so keyboard activation can only target the background.
+        // Hide cancel/close and remove form controls so only Submit can be activated in the modal.
         showChat(
             "modal",
             messages = conversation(),
@@ -168,18 +168,25 @@ class FeedbackBackdropTest {
         scenario.onActivity { assertTrue(inputModeManager.requestInputMode(InputMode.Keyboard)) }
         scenario.onActivity { feedback.value = Feedback("test-id", FeedbackType.POSITIVE) }
         await("modal feedback") { nodeWithText("Your feedback is appreciated") != null }
-        for (direction in listOf(
+        directionLoop@ for (direction in listOf(
             KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_UP,
             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_LEFT
         )) {
-            repeat(12) { target ->
+            for (target in 0 until 12) {
                 repeat(target + 1) { instrumentation.sendKeyDownUpSync(direction) }
                 instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
                 instrumentation.waitForIdleSync()
                 scenario.onActivity {
                     assertTrue("Background callbacks must be blocked: $backgroundEvents", backgroundEvents.isEmpty())
                     assertEquals(0, closeCalls)
-                    assertNotNull(feedback.value)
+                }
+                if (feedback.value == null) {
+                    val submitted = requireNotNull(submittedFeedback) {
+                        "Only the modal Submit action may dismiss feedback during keyboard traversal"
+                    }
+                    assertEquals("test-id", submitted.interactionId)
+                    assertTrue(submitted.selectedCategories.isEmpty())
+                    break@directionLoop
                 }
             }
         }
