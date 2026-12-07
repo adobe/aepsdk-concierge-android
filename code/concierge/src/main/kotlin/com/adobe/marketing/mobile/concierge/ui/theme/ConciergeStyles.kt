@@ -85,7 +85,7 @@ internal object ConciergeStyles {
     }
 
     /**
-     * Helper function to apply theme typography (font family and line height) to a TextStyle
+     * Applies message size, weight, and line height while retaining the resolved font family.
      */
     @Composable
     private fun TextStyle.withThemeTypography(): TextStyle {
@@ -96,10 +96,29 @@ internal object ConciergeStyles {
             return this
         }
         
+        val themedFontSize = typography.fontSize?.toFloat()
+        val resolvedSize = themedFontSize ?: fontSize.value
+        val inheritedScaledLineHeight = themedFontSize?.let { size ->
+            if (fontSize != TextUnit.Unspecified && lineHeight.isSp && fontSize.value > 0) {
+                lineHeight * (size / fontSize.value)
+            } else {
+                null
+            }
+        }
+        val resolvedLineHeight = typography.lineHeightPx?.sp
+            ?: typography.lineHeight?.times(resolvedSize.toDouble())?.sp
+            ?: inheritedScaledLineHeight
+            ?: this.lineHeight
+        val safeLineHeight = resolvedLineHeight.takeIf {
+            it == TextUnit.Unspecified || MessageTypographyValidator.isValidFontSize(it.value.toDouble())
+        }
+        if (safeLineHeight == null) {
+            android.util.Log.w("ConciergeTheme", "Ignoring message line height that exceeds the Compose size range.")
+        }
         return this.copy(
-            // Note: Font family would require loading custom fonts, which is not implemented yet
-            // fontFamily = typography.fontFamily?.let { FontFamily(...) },
-            lineHeight = typography.lineHeight?.let { (this.fontSize.value * it).sp } ?: this.lineHeight
+            fontSize = typography.fontSize?.sp ?: this.fontSize,
+            fontWeight = typography.fontWeight?.let { FontWeight(it) } ?: this.fontWeight,
+            lineHeight = safeLineHeight ?: TextUnit.Unspecified
         )
     }
 
@@ -178,7 +197,9 @@ internal object ConciergeStyles {
         /** Gap between the text field and the action-button group (clear/mic/send). */
         val buttonSpacing: Dp,
         val placeholderText: String,
-        val listeningPlaceholderText: String
+        val listeningPlaceholderText: String,
+        /** Drop shadow from `--input-box-shadow`; null when unset or `"none"`. */
+        val boxShadow: ConciergeBoxShadow? = null
     )
 
     val inputPanelStyle: InputPanelStyle
@@ -214,7 +235,8 @@ internal object ConciergeStyles {
                 recordingBorderAnimationDuration = 1500,
                 buttonSpacing = 8.dp,
                 placeholderText = themeText?.inputPlaceholder ?: "How can I help",
-                listeningPlaceholderText = "Listening..."
+                listeningPlaceholderText = "Listening...",
+                boxShadow = ConciergeBoxShadow.fromTokens(tokens?.cssLayout?.inputBoxShadow)
             )
         }
 
@@ -355,6 +377,7 @@ internal object ConciergeStyles {
     data class ProductCardStyle(
         val shape: Shape,
         val elevation: Dp,
+        val boxShadow: ConciergeBoxShadow?,
         val backgroundColor: Color,
         val imageHeight: Dp,
         val titleStyle: TextStyle,
@@ -372,9 +395,13 @@ internal object ConciergeStyles {
     val productCardStyle: ProductCardStyle
         @Composable get() {
             val themeColors = ConciergeTheme.colors
+            val layout = ConciergeTheme.tokens?.cssLayout
             return ProductCardStyle(
                 shape = RoundedCornerShape(0.dp),
                 elevation = 1.dp,
+                // multimodalCardBoxShadow is null for both an unset theme and an explicit CSS
+                // "none"; in those cases the card falls back to its default elevation.
+                boxShadow = ConciergeBoxShadow.fromTokens(layout?.multimodalCardBoxShadow),
                 backgroundColor = themeColors.container,
                 imageHeight = 250.dp,
                 titleStyle = MaterialTheme.typography.bodyLarge,
@@ -491,8 +518,7 @@ internal object ConciergeStyles {
         val cardWidth: Dp,
         val cardMinHeight: Dp,
         val cardMaxHeight: Dp,
-        val shadowElevation: Dp,
-        val shadowColor: Color,
+        val boxShadow: ConciergeBoxShadow?,
         val imageWidth: Dp,
         val imageHeight: Dp,
         val imageContentScale: ContentScale,
@@ -581,11 +607,6 @@ internal object ConciergeStyles {
             // caption) so cards reproduce the design's line spacing instead of an arbitrary multiplier.
             val headlineLineHeightFactor = 17f / 14f
             val smallTextLineHeightFactor = 14f / 12f
-            // multimodalCardBoxShadow is null for both an unset theme and an explicit CSS
-            // "none", so both cases naturally fall through to no shadow.
-            val boxShadow = layout?.multimodalCardBoxShadow
-            val shadowElevationDp = ((boxShadow?.get("blurRadius") as? Double) ?: 0.0).toFloat().dp
-            val shadowColor = (boxShadow?.get("color") as? Color) ?: Color.Transparent
             return ExtendedProductCardStyle(
                 cardShape = RoundedCornerShape(cardBorderRadius),
                 cardBackgroundColor = cardBg,
@@ -593,8 +614,9 @@ internal object ConciergeStyles {
                 cardWidth = cardWidthDp,
                 cardMinHeight = cardMinHeightDp,
                 cardMaxHeight = cardMaxHeightDp,
-                shadowElevation = shadowElevationDp,
-                shadowColor = shadowColor,
+                // multimodalCardBoxShadow is null for both an unset theme and an explicit CSS
+                // "none", so both cases naturally fall through to no shadow.
+                boxShadow = ConciergeBoxShadow.fromTokens(layout?.multimodalCardBoxShadow),
                 imageWidth = imageWidthDp,
                 imageHeight = imageHeightDp,
                 imageContentScale = imageContentScale,
@@ -979,6 +1001,10 @@ internal object ConciergeStyles {
         val iconSize: Dp,
         val spacing: Dp,
         val iconColor: Color,
+        /** Tint for the selected thumb. Set to the primary brand color in [feedbackButtonsStyle]. */
+        val selectedIconColor: Color,
+        /** Tint for the unselected thumb after feedback is submitted (the vote that was not chosen). */
+        val dimmedIconColor: Color,
         val backgroundColor: Color = Color.Transparent,
         val hoverBackgroundColor: Color? = null,
         val helpfulLabelText: String,
@@ -995,6 +1021,9 @@ internal object ConciergeStyles {
                 iconSize = 16.dp,
                 spacing = 4.dp,
                 iconColor = textColor,
+                selectedIconColor = themeColors.primary,
+                // Match SwiftUI Color.gray.opacity(0.4), which resolves to system gray #8E8E93.
+                dimmedIconColor = Color(0x668E8E93),
                 backgroundColor = themeColors.feedbackIconButtonBackground ?: Color.Transparent,
                 hoverBackgroundColor = themeColors.feedbackIconButtonHoverBackground,
                 helpfulLabelText = ConciergeTheme.text?.feedbackHelpfulLabel ?: "Was this helpful?",
