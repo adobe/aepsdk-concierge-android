@@ -1129,6 +1129,7 @@ The full-screen chat dialog retains full-display window sizing and delegates sys
 |--------------|-----------------|------|---------|-------------|
 | `--disclaimer-font-size` | `cssLayout.disclaimerFontSize` | `Double` | `12.0` | Disclaimer font size (sp) |
 | `--disclaimer-font-weight` | `cssLayout.disclaimerFontWeight` | `Int` | `400` | Disclaimer font weight |
+| `--disclaimer-text-align` | `cssLayout.disclaimerTextAlign` | `ConciergeTextAlignment?` | `null` (`CENTER`) | Disclaimer text alignment. Accepts `"left"` / `"leading"` / `"start"`, `"center"` / `"justify"`, or `"right"` / `"trailing"` / `"end"`; values are case-insensitive. |
 
 ### Layout - Welcome Screen
 
@@ -1379,6 +1380,7 @@ The full-screen chat dialog retains full-display window sizing and delegates sys
     "--disclaimer-color": "#757575",
     "--disclaimer-font-size": "12px",
     "--disclaimer-font-weight": "400",
+    "--disclaimer-text-align": "center",
 
     "--input-background": "#FFFFFF",
     "--input-outline-color": null,
@@ -1645,6 +1647,7 @@ This section documents which properties are fully implemented, partially impleme
 | `--input-font-size` | ✅ | Input field text size | `ChatTextField` |
 | `--citations-desktop-button-font-size` | ✅ | Citation pill text size | `CircularCitation` |
 | `--disclaimer-font-size` | ✅ | Disclaimer text size | `ConciergeDisclaimer` (DisclaimerStyle) |
+| `--disclaimer-text-align` | ✅ | Disclaimer text alignment (defaults to center) | `ConciergeDisclaimer` (DisclaimerStyle) |
 
 ### Theme Tokens - Colors
 
@@ -1827,6 +1830,7 @@ Note: The feedback dialog checkbox uses `--color-primary` for the check box fill
 | `--citations-desktop-button-font-size` | ✅ | Citation pill text size | `CircularCitation` |
 | `--disclaimer-font-size` | ✅ | Disclaimer text size (sp) | `ConciergeDisclaimer` (DisclaimerStyle) |
 | `--disclaimer-font-weight` | ✅ | Disclaimer font weight | `ConciergeDisclaimer` (DisclaimerStyle) |
+| `--disclaimer-text-align` | ✅ | Disclaimer alignment; defaults to center | `ConciergeDisclaimer` (DisclaimerStyle) |
 | `--welcome-input-order` | ⚠️ | Parsed but welcome layout not customizable | - |
 | `--welcome-cards-order` | ⚠️ | Parsed but welcome layout not customizable | - |
 | `--header-title-font-size` | ✅ | Header title font size | `ChatHeader` |
