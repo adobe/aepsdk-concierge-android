@@ -128,6 +128,7 @@ class AppLinkUtilsTest {
 class AppLinkUtilsApi31Test {
 
     private lateinit var context: Context
+    private val resolvedPackages = mutableListOf<String?>()
 
     @Before
     fun setUp() {
@@ -202,22 +203,28 @@ class AppLinkUtilsApi31Test {
     }
 
     @Test
-    fun `tryOpenAsAppLink launches only the host package as a browsable intent`() {
+    fun `tryOpenAsAppLink resolves without a package then launches only the host package`() {
         setupDomainVerification("example.com", DomainVerificationUserState.DOMAIN_STATE_VERIFIED)
         val intentSlot = slot<Intent>()
         every { context.startActivity(capture(intentSlot)) } just Runs
 
         assertTrue(tryOpenAsAppLink(context, "https://example.com/page"))
 
+        assertEquals(listOf<String?>(null), resolvedPackages)
         assertEquals("com.example.app", intentSlot.captured.`package`)
         assertTrue(intentSlot.captured.hasCategory(Intent.CATEGORY_BROWSABLE))
     }
 
     @Test
-    fun `tryOpenAsAppLink returns false when the host app declares no activity for the URL path`() {
-        setupDomainVerification("example.com", DomainVerificationUserState.DOMAIN_STATE_VERIFIED, hasActivity = false)
+    fun `tryOpenAsAppLink returns false when the resolver does not pick the host app for the path`() {
+        // e.g. a Dynamic App Links exclusion, or no host intent filter for this path.
+        setupDomainVerification(
+            "example.com",
+            DomainVerificationUserState.DOMAIN_STATE_VERIFIED,
+            resolvedPackage = "com.android.chrome"
+        )
 
-        assertFalse(tryOpenAsAppLink(context, "https://example.com/unhandled"))
+        assertFalse(tryOpenAsAppLink(context, "https://example.com/excluded"))
         verify(exactly = 0) { context.startActivity(any()) }
     }
 
@@ -245,7 +252,7 @@ class AppLinkUtilsApi31Test {
         host: String,
         state: Int,
         linkHandlingAllowed: Boolean = true,
-        hasActivity: Boolean = true
+        resolvedPackage: String = "com.example.app"
     ) {
         val dvm = mockk<DomainVerificationManager>()
         val userState = mockk<DomainVerificationUserState>()
@@ -253,8 +260,10 @@ class AppLinkUtilsApi31Test {
         every { context.getSystemService(DomainVerificationManager::class.java) } returns dvm
         every { context.packageName } returns "com.example.app"
         every { context.packageManager } returns pm
-        every { pm.queryIntentActivities(any<Intent>(), PackageManager.MATCH_DEFAULT_ONLY) } returns
-            if (hasActivity) listOf(ResolveInfo()) else emptyList()
+        every { pm.resolveActivity(any(), PackageManager.MATCH_DEFAULT_ONLY) } answers {
+            resolvedPackages += firstArg<Intent>().`package`
+            ResolveInfo().apply { activityInfo = ActivityInfo().apply { packageName = resolvedPackage } }
+        }
         every { dvm.getDomainVerificationUserState("com.example.app") } returns userState
         every { userState.isLinkHandlingAllowed } returns linkHandlingAllowed
         every { userState.hostToStateMap } returns mapOf(host to state)
@@ -289,7 +298,6 @@ class AppLinkUtilsApi30Test {
         every { context.packageManager } returns pm
         every { context.packageName } returns "com.example.app"
         every { pm.resolveActivity(any(), PackageManager.MATCH_DEFAULT_ONLY) } returns resolveInfo
-        every { pm.queryIntentActivities(any<Intent>(), PackageManager.MATCH_DEFAULT_ONLY) } returns listOf(resolveInfo)
         val intentSlot = slot<Intent>()
         every { context.startActivity(capture(intentSlot)) } just Runs
 

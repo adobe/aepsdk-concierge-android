@@ -278,17 +278,61 @@ class WebViewSheetContentClientTest {
 
     @Test
     fun `redirect of a tapped navigation may open the host App Link but no other app`() {
-        every { tryOpenInNativeApp(any(), any()) } returns true
         val url = "https://example.com/callback"
+        val client = clientAfterInitialLoad()
+        client.shouldOverrideUrlLoading(view, request("https://example.com/go", hasGesture = true))
+        every { tryOpenInNativeApp(any(), any()) } returns true
 
-        val result = clientAfterInitialLoad().shouldOverrideUrlLoading(
-            view,
-            request(url, hasGesture = true, isRedirect = true)
-        )
+        // WebView reports no gesture on the server redirect that follows a tap.
+        val result = client.shouldOverrideUrlLoading(view, request(url, hasGesture = false, isRedirect = true))
 
         assertFalse(result)
         verify { tryOpenAsAppLink(context, url) }
-        verify(exactly = 0) { tryOpenInNativeApp(any(), any()) }
+        verify(exactly = 0) { tryOpenInNativeApp(any(), url) }
+    }
+
+    @Test
+    fun `redirect of a tapped navigation to a custom scheme goes to the system`() {
+        val client = clientAfterInitialLoad()
+        client.shouldOverrideUrlLoading(view, request("https://example.com/go", hasGesture = true))
+
+        val result = client.shouldOverrideUrlLoading(view, request("myapp://return", hasGesture = false, isRedirect = true))
+
+        assertTrue(result)
+        verify { tryOpenWithSystemHandler(context, "myapp://return") }
+    }
+
+    @Test
+    fun `a scripted navigation after a tap ends the tap's redirects`() {
+        val client = clientAfterInitialLoad()
+        client.shouldOverrideUrlLoading(view, request("https://example.com/go", hasGesture = true))
+        client.shouldOverrideUrlLoading(view, request("https://example.com/scripted", hasGesture = false))
+
+        val result = client.shouldOverrideUrlLoading(view, request("myapp://return", hasGesture = false, isRedirect = true))
+
+        assertTrue(result)
+        verify(exactly = 0) { tryOpenWithSystemHandler(any(), any()) }
+    }
+
+    @Test
+    fun `a tapped navigation's redirects end when its page starts`() {
+        val client = clientAfterInitialLoad()
+        client.shouldOverrideUrlLoading(view, request("https://example.com/go", hasGesture = true))
+        client.onPageStarted(view, "https://example.com/go", null)
+
+        client.shouldOverrideUrlLoading(view, request("myapp://return", hasGesture = false, isRedirect = true))
+
+        verify(exactly = 0) { tryOpenWithSystemHandler(any(), any()) }
+    }
+
+    @Test
+    fun `a tap in an iframe does not make later main-frame redirects user-initiated`() {
+        val client = clientAfterInitialLoad()
+        client.shouldOverrideUrlLoading(view, request("https://example.com/frame", hasGesture = true, isForMainFrame = false))
+
+        client.shouldOverrideUrlLoading(view, request("myapp://return", hasGesture = false, isRedirect = true))
+
+        verify(exactly = 0) { tryOpenWithSystemHandler(any(), any()) }
     }
 
     @Test
@@ -310,6 +354,18 @@ class WebViewSheetContentClientTest {
         client.shouldOverrideUrlLoading(view, request("myapp://return", hasGesture = false, isRedirect = true))
 
         verify { tryOpenWithSystemHandler(context, "myapp://return") }
+    }
+
+    @Test
+    fun `a blocked data page start ends the initial load`() {
+        every { view.canGoBack() } returns false
+        val client = SecureSheetWebViewClient(context)
+        client.onPageStarted(view, "data:text/html,blocked", null)
+
+        val result = client.shouldOverrideUrlLoading(view, request("myapp://return", hasGesture = false, isRedirect = true))
+
+        assertTrue(result)
+        verify(exactly = 0) { tryOpenWithSystemHandler(any(), any()) }
     }
 
     @Test

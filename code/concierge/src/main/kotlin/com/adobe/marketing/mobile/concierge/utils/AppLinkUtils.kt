@@ -69,11 +69,11 @@ internal fun tryOpenWithSystemHandler(context: Context, url: String) {
  * (e.g., listed in the domain's assetlinks.json). Returns true if the host app was started; false
  * if it does not handle this URL (caller should continue its fallback).
  *
- * The launch targets only the host package, and the host app must declare an activity whose
- * intent filter matches the full URL, including its path. On Android 12 (API 31) and above, the
- * domain (or a matching wildcard domain) must also be verified or user-selected for the host app,
- * and the user must not have turned off link handling for it. On Android 11 and below, the host
- * app must be the default handler for the URL.
+ * The system resolver must pick the host app for the full URL, without the SDK naming a package,
+ * so path rules such as Dynamic App Links exclusions on Android 15+ apply. On Android 12 (API 31)
+ * and above, the domain (or a matching wildcard domain) must also be verified or user-selected for
+ * the host app, and the user must not have turned off link handling for it. The launch then
+ * targets only the host package.
  */
 internal fun tryOpenAsAppLink(context: Context, url: String): Boolean {
     if (!isAllowedUrlScheme(url)) return false
@@ -83,16 +83,11 @@ internal fun tryOpenAsAppLink(context: Context, url: String): Boolean {
         val host = uri.host?.lowercase() ?: return false
         val intent = Intent(Intent.ACTION_VIEW, uri).apply {
             addCategory(Intent.CATEGORY_BROWSABLE)
-            setPackage(context.packageName)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        val approved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            context.isLinkHandlingApproved(host)
-        } else {
-            context.isResolvedHandlerFor(url)
-        }
-        if (!approved || !context.hasActivityFor(intent)) return false
-        context.startActivity(intent)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !context.isLinkHandlingApproved(host)) return false
+        if (!context.isResolvedHandlerFor(intent)) return false
+        context.startActivity(intent.setPackage(context.packageName))
         true
     } catch (e: Exception) {
         Log.debug(ConciergeConstants.EXTENSION_NAME, "AppLinkUtils", "tryOpenAsAppLink failed: ${e.message}")
@@ -148,11 +143,6 @@ private fun hostCandidates(host: String): Sequence<String> = sequence {
     }
 }
 
-private fun Context.hasActivityFor(intent: Intent): Boolean =
-    packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY).isNotEmpty()
-
-private fun Context.isResolvedHandlerFor(url: String): Boolean {
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
-    return packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+private fun Context.isResolvedHandlerFor(intent: Intent): Boolean =
+    packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
         ?.activityInfo?.packageName == packageName
-}

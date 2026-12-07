@@ -2,13 +2,24 @@
 
 ## Unreleased
 
+### Chat link app handoff
+
+**Behavior change:** On Android 11 (API 30) and later, an https chat link that an
+installed non-browser app handles (for example, a maps, video, or shopping app)
+now opens in that app instead of the in-app WebView overlay. This handoff does not
+require domain verification, and Android may show a chooser when several apps
+handle the link. Plain `http` links still open in the overlay. To route these
+links differently, handle them in the `handleLink` callback (for example, by
+opening them in a Custom Tab). Host App Links now open only when Android's resolver chooses
+the host app for the full URL, so Dynamic App Links path exclusions apply.
+
 ### WebView app routing
 
 On Android 7.0 and later, WebView app handoffs for HTTP/HTTPS links are limited
 to eligible main-frame navigations. Other non-web schemes require a user gesture,
-including in subframes. Initial main-frame server redirects may also be treated
-as user-initiated. Android 6.0 and lower retain legacy routing because WebView
-does not expose gesture metadata. The library manifest also declares HTTP/HTTPS
+including in subframes. Main-frame server redirects of a tapped link, or of the
+URL that opened the overlay, are treated as user-initiated. Android 6.0 and lower
+retain legacy routing because WebView does not expose gesture metadata. The library manifest also declares HTTP/HTTPS
 package-visibility queries so Android can discover eligible App Link handlers
 in the host app.
 

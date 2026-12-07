@@ -82,6 +82,8 @@ internal fun WebViewSheetContent(
             },
             update = { webView ->
                 webView.setBackgroundColor(AndroidColor.TRANSPARENT)
+                // Keep the attached client in sync if the context, and so the client, changes.
+                webView.webViewClient = client
                 if (inputUrlTracker.didChange(url) && isAllowedUrlScheme(url)) {
                     client.onInitialLoad()
                     webView.loadUrl(url)
@@ -154,12 +156,15 @@ internal data class SheetNavigation(
  * keep the earlier behavior: App Links and non-web schemes open, and no other app is tried.
  */
 internal class SecureSheetWebViewClient(private val context: Context) : WebViewClient() {
-    /** True until the URL loaded by the sheet commits; its server redirects follow the user's tap. */
-    private var initialLoadPending = true
+    /**
+     * True while a user-initiated main-frame navigation (the URL the sheet opened, or a tapped link)
+     * is in flight. WebView reports no gesture on its server redirects, so they inherit it from here.
+     */
+    private var userNavigationPending = true
 
     /** Call before loading a new URL into the sheet. */
     fun onInitialLoad() {
-        initialLoadPending = true
+        userNavigationPending = true
     }
 
     @RequiresApi(Build.VERSION_CODES.N)
@@ -169,8 +174,11 @@ internal class SecureSheetWebViewClient(private val context: Context) : WebViewC
     ): Boolean {
         val mainFrame = request.isForMainFrame
         val redirect = request.isRedirect
-        val userInitiated = request.hasGesture() || (mainFrame && redirect && initialLoadPending)
-        return handleUrl(request.url?.toString(), SheetNavigation(userInitiated, mainFrame, redirect))
+        val userInitiated = request.hasGesture() || (mainFrame && redirect && userNavigationPending)
+        val handled = handleUrl(request.url?.toString(), SheetNavigation(userInitiated, mainFrame, redirect))
+        // A scripted or cancelled main-frame navigation ends the user-initiated one.
+        if (mainFrame) userNavigationPending = userInitiated && !handled
+        return handled
     }
 
     @Suppress("DEPRECATION")
@@ -179,12 +187,12 @@ internal class SecureSheetWebViewClient(private val context: Context) : WebViewC
 
     // Safety net for data: URLs that bypass shouldOverrideUrlLoading on some WebView versions.
     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+        userNavigationPending = false
         if (url != null && url.startsWith("data:", ignoreCase = true)) {
             view.stopLoading()
             if (view.canGoBack()) view.goBack() else view.loadUrl("about:blank")
             return
         }
-        initialLoadPending = false
         super.onPageStarted(view, url, favicon)
     }
 
