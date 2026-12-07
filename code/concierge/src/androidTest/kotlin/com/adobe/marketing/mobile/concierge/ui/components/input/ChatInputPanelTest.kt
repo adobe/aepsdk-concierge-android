@@ -17,21 +17,28 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.adobe.marketing.mobile.concierge.ui.state.UserInputState
@@ -180,8 +187,7 @@ class ChatInputPanelTest {
                     onTextChange = {},
                     inputState = UserInputState.Empty,
                     onMicPressed = {},
-                    onSend = {},
-                    isFocused = false
+                    onSend = {}
                 )
             }
         }
@@ -210,8 +216,7 @@ class ChatInputPanelTest {
                     onTextChange = {},
                     inputState = UserInputState.Empty,
                     onMicPressed = {},
-                    onSend = {},
-                    isFocused = false
+                    onSend = {}
                 )
             }
         }
@@ -244,12 +249,14 @@ class ChatInputPanelTest {
                     onTextChange = {},
                     inputState = UserInputState.Empty,
                     onMicPressed = {},
-                    onSend = {},
-                    isFocused = true
+                    onSend = {}
                 )
             }
         }
 
+        composeTestRule.onNodeWithTag("ChatTextField")
+            .performClick()
+            .assertIsFocused()
         composeTestRule.waitForIdle()
 
         val pixels = composeTestRule.onNodeWithTag("ChatInputPanel").captureToImage().toPixelMap()
@@ -266,6 +273,81 @@ class ChatInputPanelTest {
         assertTrue(
             "expected distinct gradient colors across the focused border, left=$leftBorder right=$rightBorder",
             leftBorder.blue < rightBorder.blue
+        )
+    }
+
+    @Test
+    fun chatInputPanel_focusOutlineTracksFocusAndTextClearing() {
+        val text = mutableStateOf("")
+        lateinit var focusManager: FocusManager
+        val themeData = ConciergeThemeData(
+            config = ConciergeThemeConfig(),
+            tokens = ConciergeThemeTokens(
+                colors = ConciergeThemeColors(
+                    input = ConciergeInputColors(
+                        outline = "#2D3437",
+                        outlineFocus = "#8921FE"
+                    )
+                ),
+                cssLayout = ConciergeLayout(
+                    inputOutlineWidth = 1.0,
+                    inputFocusOutlineWidth = 2.0
+                )
+            )
+        )
+
+        composeTestRule.setContent {
+            focusManager = LocalFocusManager.current
+            ConciergeTheme(theme = themeData) {
+                ChatInputPanel(
+                    modifier = Modifier.testTag("ChatInputPanel"),
+                    text = text.value,
+                    onTextChange = { text.value = it },
+                    inputState = UserInputState.Empty,
+                    onMicPressed = {},
+                    onSend = {},
+                    onClear = { text.value = "" }
+                )
+            }
+        }
+
+        var topBorder = composeTestRule.onNodeWithTag("ChatInputPanel")
+            .captureToImage().toPixelMap()
+            .let { it[it.width / 2, 0] }
+        assertTrue(
+            "expected the unfocused empty field to use the grey outline, was $topBorder",
+            topBorder.red < topBorder.green && topBorder.green < topBorder.blue
+        )
+
+        composeTestRule.onNodeWithTag("ChatTextField")
+            .performClick()
+            .assertIsFocused()
+
+        fun assertPurpleFocusOutline() {
+            topBorder = composeTestRule.onNodeWithTag("ChatInputPanel")
+                .captureToImage().toPixelMap()
+                .let { it[it.width / 2, 0] }
+            assertTrue(
+                "expected the focused field to use the purple focus outline, was $topBorder",
+                topBorder.blue > topBorder.red && topBorder.red > topBorder.green
+            )
+        }
+        assertPurpleFocusOutline()
+
+        composeTestRule.onNodeWithTag("ChatTextField").performTextInput("A message")
+        composeTestRule.onNodeWithContentDescription("Clear input").performClick()
+        assertTrue(text.value.isEmpty())
+        composeTestRule.onNodeWithTag("ChatTextField").assertIsFocused()
+        assertPurpleFocusOutline()
+
+        composeTestRule.runOnIdle { focusManager.clearFocus() }
+        composeTestRule.onNodeWithTag("ChatTextField").assertIsNotFocused()
+        topBorder = composeTestRule.onNodeWithTag("ChatInputPanel")
+            .captureToImage().toPixelMap()
+            .let { it[it.width / 2, 0] }
+        assertTrue(
+            "expected the field to return to the grey outline after losing focus, was $topBorder",
+            topBorder.red < topBorder.green && topBorder.green < topBorder.blue
         )
     }
 

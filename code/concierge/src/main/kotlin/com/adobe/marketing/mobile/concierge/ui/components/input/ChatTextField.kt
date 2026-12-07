@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
@@ -54,6 +55,7 @@ internal fun ChatTextField(
     value: String,
     onValueChange: (String) -> Unit,
     isEnabled: Boolean,
+    onFocusChanged: (Boolean) -> Unit = {},
     placeholder: String = "Type a message..."
 ) {
     val style = ConciergeStyles.chatTextFieldStyle
@@ -84,6 +86,7 @@ internal fun ChatTextField(
         value = value,
         onValueChange = onValueChange,
         modifier = modifier
+            .onFocusChanged { onFocusChanged(it.isFocused) }
             .testTag("ChatTextField")
             .animateContentSize(),
         enabled = isEnabled,
