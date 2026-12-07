@@ -156,7 +156,7 @@ class FeedbackBackdropTest {
     @Test
     @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
     fun modal_populatedConversation_blocksTabAndDpadActivationOfBackgroundControls() {
-        // Leave no enabled modal actions so keyboard activation can only target the background.
+        // Hide cancel/close and remove form controls so only Submit can be activated in the modal.
         showChat(
             "modal",
             messages = conversation(),
@@ -166,24 +166,42 @@ class FeedbackBackdropTest {
         await("background suggestion") { nodeWithText("Background suggestion") != null }
         assertNotNull(nodeWithText("Background CTA"))
         scenario.onActivity { assertTrue(inputModeManager.requestInputMode(InputMode.Keyboard)) }
-        scenario.onActivity { feedback.value = Feedback("test-id", FeedbackType.POSITIVE) }
-        await("modal feedback") { nodeWithText("Your feedback is appreciated") != null }
+        var modalOpen = false
         for (direction in listOf(
             KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_UP,
             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_LEFT
         )) {
-            repeat(12) { target ->
+            if (!modalOpen) {
+                submittedFeedback = null
+                scenario.onActivity { feedback.value = Feedback("test-id", FeedbackType.POSITIVE) }
+                await("modal feedback for direction $direction") {
+                    nodeWithText("Your feedback is appreciated") != null
+                }
+                modalOpen = true
+            }
+            var submittedForDirection = false
+            for (target in 0 until 12) {
                 repeat(target + 1) { instrumentation.sendKeyDownUpSync(direction) }
                 instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
                 instrumentation.waitForIdleSync()
                 scenario.onActivity {
                     assertTrue("Background callbacks must be blocked: $backgroundEvents", backgroundEvents.isEmpty())
                     assertEquals(0, closeCalls)
-                    assertNotNull(feedback.value)
+                }
+                if (feedback.value == null) {
+                    val submitted = requireNotNull(submittedFeedback) {
+                        "Only the modal Submit action may dismiss feedback during $direction traversal"
+                    }
+                    assertEquals("test-id", submitted.interactionId)
+                    assertEquals(FeedbackType.POSITIVE, submitted.feedbackType)
+                    assertTrue(submitted.selectedCategories.isEmpty())
+                    modalOpen = false
+                    submittedForDirection = true
+                    break
                 }
             }
+            assertTrue("Modal Submit should be reachable with $direction navigation", submittedForDirection)
         }
-        scenario.onActivity { feedback.value = null }
         await("restored background CTA") { nodeWithText("Background CTA") != null }
         repeat(20) { target ->
             if (backgroundEvents.isEmpty()) {
