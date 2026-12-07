@@ -27,6 +27,7 @@ import io.mockk.Runs
 import io.mockk.unmockkStatic
 import io.mockk.verify
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -36,6 +37,7 @@ class WebViewSheetContentClientTest {
 
     private lateinit var context: Context
     private lateinit var view: WebView
+    private val externalOpens = mutableListOf<String>()
 
     @Before
     fun setUp() {
@@ -76,121 +78,131 @@ class WebViewSheetContentClientTest {
     }
 
     @Test
-    fun `URL with no scheme calls tryOpenWithSystemHandler`() {
+    fun `URL with no scheme requests confirmation`() {
         // Note: the Uri.parse mock in setUp extracts the scheme via substringBefore(':', "").
         // When no colon is present (no scheme delimiter), substringBefore returns the
         // missingDelimiterValue "" which then becomes null via ifEmpty — correctly matching
         // real Android where Uri.parse("example.com/page").scheme == null.
-        val client = SecureSheetWebViewClient(context)
+        val client = SecureSheetWebViewClient(context, externalOpens::add)
         @Suppress("DEPRECATION")
         val result = client.shouldOverrideUrlLoading(view, "example.com/page")
 
         assertTrue(result)
-        verify { tryOpenWithSystemHandler(context, "example.com/page") }
+        assertEquals(listOf("example.com/page"), externalOpens)
+        verify(exactly = 0) { tryOpenWithSystemHandler(any(), any()) }
     }
 
     @Test
     fun `blocked javascript scheme returns true and takes no action`() {
-        val client = SecureSheetWebViewClient(context)
+        val client = SecureSheetWebViewClient(context, externalOpens::add)
         @Suppress("DEPRECATION")
         val result = client.shouldOverrideUrlLoading(view, "javascript:alert(1)")
 
         assertTrue(result)
         verify(exactly = 0) { tryOpenAsAppLink(any(), any()) }
         verify(exactly = 0) { tryOpenWithSystemHandler(any(), any()) }
+        assertTrue(externalOpens.isEmpty())
     }
 
     @Test
     fun `blocked file scheme returns true and takes no action`() {
-        val client = SecureSheetWebViewClient(context)
+        val client = SecureSheetWebViewClient(context, externalOpens::add)
         @Suppress("DEPRECATION")
         val result = client.shouldOverrideUrlLoading(view, "file:///data/local/tmp/file.html")
 
         assertTrue(result)
         verify(exactly = 0) { tryOpenWithSystemHandler(any(), any()) }
+        assertTrue(externalOpens.isEmpty())
     }
 
     @Test
     fun `http URL that is an App Link returns true`() {
         every { tryOpenAsAppLink(any(), any()) } returns true
 
-        val client = SecureSheetWebViewClient(context)
+        val client = SecureSheetWebViewClient(context, externalOpens::add)
         @Suppress("DEPRECATION")
         val result = client.shouldOverrideUrlLoading(view, "http://example.com/page")
 
         assertTrue(result)
         verify { tryOpenAsAppLink(context, "http://example.com/page") }
         verify(exactly = 0) { tryOpenWithSystemHandler(any(), any()) }
+        assertTrue(externalOpens.isEmpty())
     }
 
     @Test
     fun `http URL that is not an App Link returns false to load in WebView`() {
         every { tryOpenAsAppLink(any(), any()) } returns false
 
-        val client = SecureSheetWebViewClient(context)
+        val client = SecureSheetWebViewClient(context, externalOpens::add)
         @Suppress("DEPRECATION")
         val result = client.shouldOverrideUrlLoading(view, "http://example.com/page")
 
         assertFalse(result)
         verify { tryOpenAsAppLink(context, "http://example.com/page") }
         verify(exactly = 0) { tryOpenWithSystemHandler(any(), any()) }
+        assertTrue(externalOpens.isEmpty())
     }
 
     @Test
     fun `https URL that is not an App Link returns false to load in WebView`() {
-        val client = SecureSheetWebViewClient(context)
+        val client = SecureSheetWebViewClient(context, externalOpens::add)
         @Suppress("DEPRECATION")
         val result = client.shouldOverrideUrlLoading(view, "https://example.com/page")
 
         assertFalse(result)
         verify(exactly = 0) { tryOpenWithSystemHandler(any(), any()) }
+        assertTrue(externalOpens.isEmpty())
     }
 
     @Test
-    fun `tel scheme calls tryOpenWithSystemHandler and returns true`() {
-        val client = SecureSheetWebViewClient(context)
+    fun `tel scheme requests confirmation and returns true`() {
+        val client = SecureSheetWebViewClient(context, externalOpens::add)
         @Suppress("DEPRECATION")
         val result = client.shouldOverrideUrlLoading(view, "tel:+15555550100")
 
         assertTrue(result)
-        verify { tryOpenWithSystemHandler(context, "tel:+15555550100") }
+        assertEquals(listOf("tel:+15555550100"), externalOpens)
+        verify(exactly = 0) { tryOpenWithSystemHandler(any(), any()) }
         verify(exactly = 0) { tryOpenAsAppLink(any(), any()) }
     }
 
     @Test
-    fun `geo scheme calls tryOpenWithSystemHandler and returns true`() {
-        val client = SecureSheetWebViewClient(context)
+    fun `geo scheme requests confirmation and returns true`() {
+        val client = SecureSheetWebViewClient(context, externalOpens::add)
         @Suppress("DEPRECATION")
         val result = client.shouldOverrideUrlLoading(view, "geo:0,0?q=1+Apple+Park+Way")
 
         assertTrue(result)
-        verify { tryOpenWithSystemHandler(context, "geo:0,0?q=1+Apple+Park+Way") }
+        assertEquals(listOf("geo:0,0?q=1+Apple+Park+Way"), externalOpens)
+        verify(exactly = 0) { tryOpenWithSystemHandler(any(), any()) }
     }
 
     @Test
-    fun `mailto scheme calls tryOpenWithSystemHandler and returns true`() {
-        val client = SecureSheetWebViewClient(context)
+    fun `mailto scheme requests confirmation and returns true`() {
+        val client = SecureSheetWebViewClient(context, externalOpens::add)
         @Suppress("DEPRECATION")
         val result = client.shouldOverrideUrlLoading(view, "mailto:user@example.com")
 
         assertTrue(result)
-        verify { tryOpenWithSystemHandler(context, "mailto:user@example.com") }
+        assertEquals(listOf("mailto:user@example.com"), externalOpens)
+        verify(exactly = 0) { tryOpenWithSystemHandler(any(), any()) }
     }
 
     @Test
-    fun `custom app scheme calls tryOpenWithSystemHandler and returns true`() {
-        val client = SecureSheetWebViewClient(context)
+    fun `custom app scheme requests confirmation and returns true`() {
+        val client = SecureSheetWebViewClient(context, externalOpens::add)
         @Suppress("DEPRECATION")
         val result = client.shouldOverrideUrlLoading(view, "myapp://screen/detail")
 
         assertTrue(result)
-        verify { tryOpenWithSystemHandler(context, "myapp://screen/detail") }
+        assertEquals(listOf("myapp://screen/detail"), externalOpens)
+        verify(exactly = 0) { tryOpenWithSystemHandler(any(), any()) }
     }
 
     // ---- shouldOverrideUrlLoading (WebResourceRequest overload) ----
 
     @Test
-    fun `WebResourceRequest with tel URL calls tryOpenWithSystemHandler`() {
+    fun `WebResourceRequest with tel URL requests confirmation`() {
         // Uri.parse returns a mock from setUp's any() stub (scheme = "tel" already set).
         // Stub toString() separately to avoid MockK's internal use of toString() during mock construction.
         val telUri = Uri.parse("tel:+15555550100")
@@ -202,11 +214,12 @@ class WebViewSheetContentClientTest {
             every { isRedirect } returns false
         }
 
-        val client = SecureSheetWebViewClient(context)
+        val client = SecureSheetWebViewClient(context, externalOpens::add)
         val result = client.shouldOverrideUrlLoading(view, request)
 
         assertTrue(result)
-        verify { tryOpenWithSystemHandler(context, "tel:+15555550100") }
+        assertEquals(listOf("tel:+15555550100"), externalOpens)
+        verify(exactly = 0) { tryOpenWithSystemHandler(any(), any()) }
     }
 
     private fun request(
@@ -226,29 +239,22 @@ class WebViewSheetContentClientTest {
     }
 
     /** A client whose initial sheet load has committed, so later redirects are not user-initiated. */
-    private fun clientAfterInitialLoad() = SecureSheetWebViewClient(context).also {
+    private fun clientAfterInitialLoad() = SecureSheetWebViewClient(context, externalOpens::add).also {
         it.onPageStarted(view, "https://example.com", null)
     }
 
     @Test
-    fun `tapped https navigation opens native app when one handles it`() {
+    fun `tapped https navigation never opens a third-party app`() {
         every { tryOpenInNativeApp(any(), any()) } returns true
         val url = "https://www.google.com/maps/dir/?api=1"
 
-        val client = SecureSheetWebViewClient(context)
+        val client = SecureSheetWebViewClient(context, externalOpens::add)
         val result = client.shouldOverrideUrlLoading(view, request(url, hasGesture = true))
 
-        assertTrue(result)
-        verify { tryOpenInNativeApp(context, url) }
-    }
-
-    @Test
-    fun `tapped https navigation loads in WebView when no native app handles it`() {
-        val client = SecureSheetWebViewClient(context)
-        val result = client.shouldOverrideUrlLoading(view, request("https://example.com", hasGesture = true))
-
         assertFalse(result)
-        verify { tryOpenInNativeApp(context, "https://example.com") }
+        verify { tryOpenAsAppLink(context, url) }
+        verify(exactly = 0) { tryOpenInNativeApp(any(), any()) }
+        assertTrue(externalOpens.isEmpty())
     }
 
     @Test
@@ -292,14 +298,15 @@ class WebViewSheetContentClientTest {
     }
 
     @Test
-    fun `redirect of a tapped navigation to a custom scheme goes to the system`() {
+    fun `redirect of a tapped navigation to a custom scheme requests confirmation`() {
         val client = clientAfterInitialLoad()
         client.shouldOverrideUrlLoading(view, request("https://example.com/go", hasGesture = true))
 
         val result = client.shouldOverrideUrlLoading(view, request("myapp://return", hasGesture = false, isRedirect = true))
 
         assertTrue(result)
-        verify { tryOpenWithSystemHandler(context, "myapp://return") }
+        assertEquals(listOf("myapp://return"), externalOpens)
+        verify(exactly = 0) { tryOpenWithSystemHandler(any(), any()) }
     }
 
     @Test
@@ -312,6 +319,7 @@ class WebViewSheetContentClientTest {
 
         assertTrue(result)
         verify(exactly = 0) { tryOpenWithSystemHandler(any(), any()) }
+        assertTrue(externalOpens.isEmpty())
     }
 
     @Test
@@ -323,6 +331,7 @@ class WebViewSheetContentClientTest {
         client.shouldOverrideUrlLoading(view, request("myapp://return", hasGesture = false, isRedirect = true))
 
         verify(exactly = 0) { tryOpenWithSystemHandler(any(), any()) }
+        assertTrue(externalOpens.isEmpty())
     }
 
     @Test
@@ -333,17 +342,19 @@ class WebViewSheetContentClientTest {
         client.shouldOverrideUrlLoading(view, request("myapp://return", hasGesture = false, isRedirect = true))
 
         verify(exactly = 0) { tryOpenWithSystemHandler(any(), any()) }
+        assertTrue(externalOpens.isEmpty())
     }
 
     @Test
     fun `server redirect of the URL opened in the sheet is treated as user-initiated`() {
-        val result = SecureSheetWebViewClient(context).shouldOverrideUrlLoading(
+        val result = SecureSheetWebViewClient(context, externalOpens::add).shouldOverrideUrlLoading(
             view,
             request("myapp://return", hasGesture = false, isRedirect = true)
         )
 
         assertTrue(result)
-        verify { tryOpenWithSystemHandler(context, "myapp://return") }
+        assertEquals(listOf("myapp://return"), externalOpens)
+        verify(exactly = 0) { tryOpenWithSystemHandler(any(), any()) }
     }
 
     @Test
@@ -353,19 +364,21 @@ class WebViewSheetContentClientTest {
 
         client.shouldOverrideUrlLoading(view, request("myapp://return", hasGesture = false, isRedirect = true))
 
-        verify { tryOpenWithSystemHandler(context, "myapp://return") }
+        assertEquals(listOf("myapp://return"), externalOpens)
+        verify(exactly = 0) { tryOpenWithSystemHandler(any(), any()) }
     }
 
     @Test
     fun `a blocked data page start ends the initial load`() {
         every { view.canGoBack() } returns false
-        val client = SecureSheetWebViewClient(context)
+        val client = SecureSheetWebViewClient(context, externalOpens::add)
         client.onPageStarted(view, "data:text/html,blocked", null)
 
         val result = client.shouldOverrideUrlLoading(view, request("myapp://return", hasGesture = false, isRedirect = true))
 
         assertTrue(result)
         verify(exactly = 0) { tryOpenWithSystemHandler(any(), any()) }
+        assertTrue(externalOpens.isEmpty())
     }
 
     @Test
@@ -374,17 +387,19 @@ class WebViewSheetContentClientTest {
 
         assertTrue(result)
         verify(exactly = 0) { tryOpenWithSystemHandler(any(), any()) }
+        assertTrue(externalOpens.isEmpty())
     }
 
     @Test
-    fun `tapped non-web scheme in a subframe goes to the system`() {
+    fun `tapped non-web scheme in a subframe is dropped`() {
         val result = clientAfterInitialLoad().shouldOverrideUrlLoading(
             view,
             request("tel:+15555550100", hasGesture = true, isForMainFrame = false)
         )
 
         assertTrue(result)
-        verify { tryOpenWithSystemHandler(context, "tel:+15555550100") }
+        assertTrue(externalOpens.isEmpty())
+        verify(exactly = 0) { tryOpenWithSystemHandler(any(), any()) }
     }
 
     @Test
@@ -392,7 +407,7 @@ class WebViewSheetContentClientTest {
         every { tryOpenAsAppLink(any(), any()) } returns true
         every { tryOpenInNativeApp(any(), any()) } returns true
 
-        val client = SecureSheetWebViewClient(context)
+        val client = SecureSheetWebViewClient(context, externalOpens::add)
         val result = client.shouldOverrideUrlLoading(
             view,
             request("https://example.com", hasGesture = true, isForMainFrame = false)
@@ -404,10 +419,10 @@ class WebViewSheetContentClientTest {
     }
 
     @Test
-    fun `deprecated String overload never tries a native app`() {
+    fun `deprecated String overload never tries a third-party app`() {
         every { tryOpenInNativeApp(any(), any()) } returns true
 
-        val client = SecureSheetWebViewClient(context)
+        val client = SecureSheetWebViewClient(context, externalOpens::add)
         @Suppress("DEPRECATION")
         val result = client.shouldOverrideUrlLoading(view, "https://example.com")
 
@@ -420,13 +435,14 @@ class WebViewSheetContentClientTest {
         every { tryOpenInNativeApp(any(), any()) } returns true
         val url = "intent://maps.google.com#Intent;package=com.google.android.apps.maps;end"
 
-        val client = SecureSheetWebViewClient(context)
+        val client = SecureSheetWebViewClient(context, externalOpens::add)
         val result = client.shouldOverrideUrlLoading(view, request(url, hasGesture = true))
 
         assertTrue(result)
         verify(exactly = 0) { tryOpenAsAppLink(any(), any()) }
         verify(exactly = 0) { tryOpenInNativeApp(any(), any()) }
         verify(exactly = 0) { tryOpenWithSystemHandler(any(), any()) }
+        assertTrue(externalOpens.isEmpty())
     }
 
     @Test
@@ -434,11 +450,12 @@ class WebViewSheetContentClientTest {
         val request = mockk<WebResourceRequest>(relaxed = true)
         every { request.url } returns null
 
-        val client = SecureSheetWebViewClient(context)
+        val client = SecureSheetWebViewClient(context, externalOpens::add)
         val result = client.shouldOverrideUrlLoading(view, request)
 
         assertTrue(result)
         verify(exactly = 0) { tryOpenWithSystemHandler(any(), any()) }
+        assertTrue(externalOpens.isEmpty())
     }
 
     // ---- onPageStarted ----
@@ -447,7 +464,7 @@ class WebViewSheetContentClientTest {
     fun `onPageStarted with data URL stops loading`() {
         every { view.canGoBack() } returns false
 
-        val client = SecureSheetWebViewClient(context)
+        val client = SecureSheetWebViewClient(context, externalOpens::add)
         client.onPageStarted(view, "data:text/html,<script>alert(1)</script>", null)
 
         verify { view.stopLoading() }
@@ -458,7 +475,7 @@ class WebViewSheetContentClientTest {
     fun `onPageStarted with data URL navigates back when history exists`() {
         every { view.canGoBack() } returns true
 
-        val client = SecureSheetWebViewClient(context)
+        val client = SecureSheetWebViewClient(context, externalOpens::add)
         client.onPageStarted(view, "data:text/html,test", null)
 
         verify { view.stopLoading() }
@@ -470,7 +487,7 @@ class WebViewSheetContentClientTest {
     fun `onPageStarted with data URL is case-insensitive`() {
         every { view.canGoBack() } returns false
 
-        val client = SecureSheetWebViewClient(context)
+        val client = SecureSheetWebViewClient(context, externalOpens::add)
         client.onPageStarted(view, "DATA:text/html,test", null)
 
         verify { view.stopLoading() }
@@ -478,7 +495,7 @@ class WebViewSheetContentClientTest {
 
     @Test
     fun `onPageStarted with normal URL does not stop loading`() {
-        val client = SecureSheetWebViewClient(context)
+        val client = SecureSheetWebViewClient(context, externalOpens::add)
         client.onPageStarted(view, "https://example.com", null)
 
         verify(exactly = 0) { view.stopLoading() }
@@ -486,7 +503,7 @@ class WebViewSheetContentClientTest {
 
     @Test
     fun `onPageStarted with null URL does not stop loading`() {
-        val client = SecureSheetWebViewClient(context)
+        val client = SecureSheetWebViewClient(context, externalOpens::add)
         client.onPageStarted(view, null, null)
 
         verify(exactly = 0) { view.stopLoading() }

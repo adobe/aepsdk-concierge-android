@@ -15,11 +15,14 @@ the host app for the full URL, so Dynamic App Links path exclusions apply.
 
 ### WebView app routing
 
-On Android 7.0 and later, WebView app handoffs for HTTP/HTTPS links are limited
-to eligible main-frame navigations. Other non-web schemes require a user gesture,
-including in subframes. Main-frame server redirects of a tapped link, or of the
-URL that opened the overlay, are treated as user-initiated. Android 6.0 and lower
-retain legacy routing because WebView does not expose gesture metadata. The library manifest also declares HTTP/HTTPS
+Inside the in-app WebView, HTTP/HTTPS links never open apps other than the host
+app; the host's own App Links still open on user-initiated main-frame navigations.
+**Behavior change:** a non-web link (for example `tel:` or a custom scheme) now
+asks "Open another app?" before it opens, and is dropped without a main-frame
+user gesture. On Android 7.0 and later, main-frame server redirects of a tapped
+link, or of the URL that opened the overlay, are treated as user-initiated.
+Android 6.0 and lower treat every navigation as user-initiated because WebView
+does not expose gesture metadata. The library manifest also declares HTTP/HTTPS
 package-visibility queries so Android can discover eligible App Link handlers
 in the host app.
 

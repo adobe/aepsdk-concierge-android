@@ -31,11 +31,13 @@ import org.junit.Test
 
 /**
  * Runs [SecureSheetWebViewClient] against real WebView navigations: a server redirect that follows
- * a tap must keep the tap's user gesture, while one that follows a scripted navigation must not.
+ * a tap must keep the tap's user gesture and request confirmation, while one that follows a
+ * scripted navigation must be dropped.
  */
 class SecureSheetWebViewClientRedirectTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val launched = Collections.synchronizedList(mutableListOf<String>())
+    private val confirmations = Collections.synchronizedList(mutableListOf<String>())
     private lateinit var server: ServerSocket
     private var webView: WebView? = null
 
@@ -80,7 +82,7 @@ class SecureSheetWebViewClientRedirectTest {
             webView = WebView(activity).apply {
                 @Suppress("SetJavaScriptEnabled")
                 settings.javaScriptEnabled = true
-                webViewClient = SecureSheetWebViewClient(recording)
+                webViewClient = SecureSheetWebViewClient(recording) { confirmations += it }
                 activity.setContentView(this)
                 loadUrl("http://127.0.0.1:${server.localPort}$path")
             }
@@ -119,7 +121,7 @@ class SecureSheetWebViewClientRedirectTest {
             if (condition()) return
             SystemClock.sleep(50)
         }
-        fail("Timed out waiting for $description; launched=$launched")
+        fail("Timed out waiting for $description; confirmations=$confirmations launched=$launched")
     }
 
     @Test
@@ -127,8 +129,9 @@ class SecureSheetWebViewClientRedirectTest {
         ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
             showPage(scenario, "/tap")
             tapWebView()
-            await("system handler launch") { launched.isNotEmpty() }
-            assertEquals(listOf("concierge-test://return"), launched.toList())
+            await("confirmation request") { confirmations.isNotEmpty() }
+            assertEquals(listOf("concierge-test://return"), confirmations.toList())
+            assertEquals(emptyList<String>(), launched.toList())
         }
     }
 
@@ -139,6 +142,7 @@ class SecureSheetWebViewClientRedirectTest {
             // The scripted navigation fires after 300ms; give the redirect time to be handled.
             SystemClock.sleep(2_000)
             instrumentation.waitForIdleSync()
+            assertEquals(emptyList<String>(), confirmations.toList())
             assertEquals(emptyList<String>(), launched.toList())
         }
     }

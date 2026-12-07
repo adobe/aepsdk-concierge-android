@@ -671,10 +671,10 @@ Links clicked inside the in-app WebView overlay (e.g., links on a product page) 
 
 Only user-initiated navigations leave the WebView. A navigation is user-initiated when the user tapped a link, or when it is a server redirect of a tapped link or of the link that opened the overlay. Scripted navigations without a tap are not.
 
-- **http/https URLs**: A user-initiated top-level navigation opens your app when it is the approved App Link handler (same rules as chat links). Otherwise, if the user tapped the link (not a redirect) and the URL is https, a non-browser app that handles it opens (API 30+). Everything else loads in the WebView, including iframe navigations.
-- **Non-web schemes** (e.g., `mailto:`, `tel:`, `sms:`, `myapp://`): A user-initiated navigation, including one from an iframe, is forwarded to the system via `Intent.ACTION_VIEW`. Without a user gesture, it is dropped.
+- **http/https URLs**: A user-initiated top-level navigation opens your app when it is the approved App Link handler (same rules as chat links). Everything else loads in the WebView, including iframe navigations. Other apps are never opened for http/https links inside the WebView.
+- **Non-web schemes** (e.g., `mailto:`, `tel:`, `sms:`, `myapp://`): A user-initiated top-level navigation is cancelled and the user is asked "Open another app?", with the link shown. **Open** forwards the link to the system via `Intent.ACTION_VIEW`; **Cancel** keeps the user in the WebView. Navigations without a user gesture, and iframe navigations, are dropped.
 - **Dangerous schemes** (`javascript:`, `file:`, `content:`, `intent:`, `data:`): Always blocked.
 
-On Android 6.0 (API 23) and lower, the WebView reports no gesture or redirect information. There, App Links and non-web schemes open for any navigation, and no other app is tried for http/https.
+On Android 6.0 (API 23) and lower, the WebView reports no gesture or redirect information, so every navigation there is treated as a user-initiated top-level navigation.
 
 No additional configuration is required for this behavior.

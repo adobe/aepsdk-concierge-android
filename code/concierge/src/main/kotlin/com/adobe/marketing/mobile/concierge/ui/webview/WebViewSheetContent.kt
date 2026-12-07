@@ -26,19 +26,29 @@ import android.webkit.WebViewClient
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
 import com.adobe.marketing.mobile.concierge.ConciergeConstants
+import com.adobe.marketing.mobile.concierge.R
 import com.adobe.marketing.mobile.concierge.utils.isAllowedUrlScheme
 import com.adobe.marketing.mobile.concierge.utils.isBlockedUrlScheme
 import com.adobe.marketing.mobile.concierge.utils.tryOpenAsAppLink
-import com.adobe.marketing.mobile.concierge.utils.tryOpenInNativeApp
 import com.adobe.marketing.mobile.concierge.utils.tryOpenWithSystemHandler
 import com.adobe.marketing.mobile.services.Log
 import java.nio.charset.StandardCharsets
+
+private const val TAG = "SecureSheetWebViewClient"
 
 /**
  * WebView sheet content shown inside [WebviewOverlayDialog].
@@ -55,7 +65,16 @@ internal fun WebViewSheetContent(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val client = remember(context) { SecureSheetWebViewClient(context) }
+    var pendingExternalUrl by rememberSaveable { mutableStateOf<String?>(null) }
+    val client = remember(context) {
+        SecureSheetWebViewClient(context) { requestedUrl ->
+            if (pendingExternalUrl == null) {
+                pendingExternalUrl = requestedUrl
+            } else {
+                Log.debug(ConciergeConstants.EXTENSION_NAME, TAG, "Ignored an external link while confirmation is pending")
+            }
+        }
+    }
     val inputUrlTracker = remember(context) { InputUrlChangeTracker() }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -90,6 +109,25 @@ internal fun WebViewSheetContent(
                 }
             },
             modifier = Modifier.fillMaxSize()
+        )
+    }
+
+    pendingExternalUrl?.let { requestedUrl ->
+        AlertDialog(
+            onDismissRequest = { pendingExternalUrl = null },
+            title = { Text(stringResource(R.string.concierge_webview_open_external_title)) },
+            text = { Text(requestedUrl) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingExternalUrl = null
+                    tryOpenWithSystemHandler(context, requestedUrl)
+                }) { Text(stringResource(R.string.concierge_webview_open_external_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingExternalUrl = null }) {
+                    Text(stringResource(R.string.concierge_webview_open_external_cancel))
+                }
+            }
         )
     }
 }
@@ -134,28 +172,29 @@ private fun applySecureSettings(settings: WebSettings) {
  * @property userInitiated The user tapped a link, or this is a server redirect of the link the
  * user opened in the sheet or of a tapped main-frame navigation.
  * @property mainFrame The navigation targets the top-level page rather than an iframe.
- * @property redirect The navigation is a server redirect.
  */
 internal data class SheetNavigation(
     val userInitiated: Boolean,
-    val mainFrame: Boolean,
-    val redirect: Boolean
+    val mainFrame: Boolean
 )
 
 /**
  * WebViewClient that handles URL navigation inside the sheet WebView. Only user-initiated
- * navigations may leave the WebView:
- * - http/https main-frame navigations open the host app when it is the approved App Link handler.
- *   A tapped link (not a redirect) may also open a non-browser app for https (Android 11+).
- *   Everything else, including scripted and iframe navigations, loads in the WebView.
- * - Other non-blocked schemes (e.g. tel:, mailto:, myapp://) go to the system; without a user
- *   gesture they are dropped.
+ * main-frame navigations may leave the WebView:
+ * - http/https navigations open the host app when it is the approved App Link handler; otherwise
+ *   they load in the WebView. Scripted and iframe navigations always load in the WebView.
+ * - Other non-blocked schemes (e.g. tel:, mailto:, myapp://) cancel the navigation and call
+ *   [requestExternalOpen], which asks the user before another app opens. Without a user gesture,
+ *   or from an iframe, they are dropped.
  * - Dangerous schemes (javascript, file, content, intent, data) are always blocked.
  *
- * Android 6.0 (API 23) and lower report no gesture or redirect information, so navigations there
- * keep the earlier behavior: App Links and non-web schemes open, and no other app is tried.
+ * Android 6.0 (API 23) and lower report no gesture or redirect information, so every navigation
+ * there is treated as a user-initiated main-frame navigation.
  */
-internal class SecureSheetWebViewClient(private val context: Context) : WebViewClient() {
+internal class SecureSheetWebViewClient(
+    private val context: Context,
+    private val requestExternalOpen: (String) -> Unit
+) : WebViewClient() {
     /**
      * True while a user-initiated main-frame navigation (the URL the sheet opened, or a tapped link)
      * is in flight. WebView reports no gesture on its server redirects, so they inherit it from here.
@@ -175,7 +214,7 @@ internal class SecureSheetWebViewClient(private val context: Context) : WebViewC
         val mainFrame = request.isForMainFrame
         val redirect = request.isRedirect
         val userInitiated = request.hasGesture() || (mainFrame && redirect && userNavigationPending)
-        val handled = handleUrl(request.url?.toString(), SheetNavigation(userInitiated, mainFrame, redirect))
+        val handled = handleUrl(request.url?.toString(), SheetNavigation(userInitiated, mainFrame))
         // A scripted or cancelled main-frame navigation ends the user-initiated one.
         if (mainFrame) userNavigationPending = userInitiated && !handled
         return handled
@@ -200,20 +239,17 @@ internal class SecureSheetWebViewClient(private val context: Context) : WebViewC
         if (url == null) return true
         if (isBlockedUrlScheme(url)) return true
         if (isAllowedUrlScheme(url)) {
-            if (!navigation.userInitiated || !navigation.mainFrame) return false
-            if (tryOpenAsAppLink(context, url)) return true
-            return !navigation.redirect && tryOpenInNativeApp(context, url)
+            return navigation.userInitiated && navigation.mainFrame && tryOpenAsAppLink(context, url)
         }
-        if (!navigation.userInitiated) {
-            Log.debug(ConciergeConstants.EXTENSION_NAME, TAG, "Dropped a non-web navigation without a user gesture")
-            return true
+        if (navigation.userInitiated && navigation.mainFrame) {
+            requestExternalOpen(url)
+        } else {
+            Log.debug(ConciergeConstants.EXTENSION_NAME, TAG, "Dropped a non-web navigation without a main-frame user gesture")
         }
-        tryOpenWithSystemHandler(context, url)
         return true
     }
 
     private companion object {
-        const val TAG = "SecureSheetWebViewClient"
-        val LEGACY_NAVIGATION = SheetNavigation(userInitiated = true, mainFrame = true, redirect = true)
+        val LEGACY_NAVIGATION = SheetNavigation(userInitiated = true, mainFrame = true)
     }
 }
