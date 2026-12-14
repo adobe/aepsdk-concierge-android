@@ -12,6 +12,10 @@
 
 package com.adobe.marketing.mobile.concierge.network
 
+import com.adobe.marketing.mobile.concierge.ConciergeConstants
+import com.adobe.marketing.mobile.services.Log
+import java.net.URLDecoder
+import java.net.URLEncoder
 
 // TODO: Temporary data classes for parsing conversation temporary API responses. Need to be
 //  replaced with actual API response structures once available
@@ -79,11 +83,71 @@ internal data class ConversationFeedbackInfo(
 
 /**
  * Represents a CTA button that appears as a standalone action below a bot message.
+ *
+ * @param label The button text (`entity_info.primary.text`).
+ * @param url The destination url (`entity_info.primary.url`).
+ * @param summary An optional conversation summary (`entity_info.primary.summary`), appended to [url]
+ * as a `summary` query parameter when the button is clicked; never displayed.
  */
 internal data class CtaButton(
     val label: String,
-    val url: String
-)
+    val url: String,
+    val summary: String? = null
+) {
+    /**
+     * The URL to open on click: for an http(s) [url], [summary] appended as a percent-encoded
+     * `summary` query parameter before any fragment; otherwise [url] unchanged. If appending the
+     * summary would make the URL longer than [MAX_CLICK_URL_LENGTH], or [url] already has a `summary`
+     * query parameter (matched case-insensitively after percent-decoding), [url] is returned unchanged.
+     */
+    val clickUrl: String
+        get() {
+            val isHttp = url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true)
+            if (summary.isNullOrBlank() || !isHttp) return url
+            val fragmentStart = url.indexOf('#').takeIf { it >= 0 } ?: url.length
+            val base = url.substring(0, fragmentStart)
+            val query = base.substringAfter('?', "")
+            if (query.split('&').any { decodeOrNull(it.substringBefore('=')).equals(SUMMARY_PARAM, ignoreCase = true) }) {
+                Log.debug(ConciergeConstants.EXTENSION_NAME, TAG, "CTA summary not added: url already has a summary parameter.")
+                return url
+            }
+            val separator = when {
+                '?' !in base -> "?"
+                base.endsWith('?') || base.endsWith('&') -> ""
+                else -> "&"
+            }
+            val encodedSummary = URLEncoder.encode(summary, "UTF-8").replace("+", "%20")
+            val withSummary = "$base$separator$SUMMARY_PARAM=$encodedSummary${url.substring(fragmentStart)}"
+            if (withSummary.length > MAX_CLICK_URL_LENGTH) {
+                Log.debug(
+                    ConciergeConstants.EXTENSION_NAME,
+                    TAG,
+                    "CTA summary not added: url would be ${withSummary.length} characters (max $MAX_CLICK_URL_LENGTH)."
+                )
+                return url
+            }
+            return withSummary
+        }
+
+    /** Redacts [summary], which can contain conversation details, from logs and state dumps. */
+    override fun toString(): String = "CtaButton(label=$label, url=$url, hasSummary=${summary != null})"
+
+    companion object {
+        private const val TAG = "CtaButton"
+        private const val SUMMARY_PARAM = "summary"
+
+        /** Decodes a percent-encoded query parameter name, or null if it is malformed. */
+        private fun decodeOrNull(name: String): String? =
+            try {
+                URLDecoder.decode(name, "UTF-8")
+            } catch (e: IllegalArgumentException) {
+                null
+            }
+
+        /** Longest URL the summary may produce, to stay within common server and CDN limits. */
+        internal const val MAX_CLICK_URL_LENGTH = 2048
+    }
+}
 
 /**
  * Represents an ordered element from a multimodal API response.
@@ -93,6 +157,26 @@ internal sealed class ParsedMultimodalItem {
     data class Card(val element: MultimodalElement) : ParsedMultimodalItem()
     data class Cta(val button: CtaButton) : ParsedMultimodalItem()
 }
+
+internal const val CUSTOM_ELEMENT_TYPE = "custom"
+
+/**
+ * One element of `response.multimodalElements.elements`, kept whole for native card dispatch.
+ *
+ * @property position index in the elements array.
+ * @property type the element `type`, when it is a string.
+ * @property rendererId the non-blank `rendererId` of a `custom` element; null for every other element.
+ * @property payload the complete element dictionary as parsed (every field, nulls included).
+ * @property parsedBuiltIn the built-in representation ([ParsedMultimodalItem.Card] or
+ * [ParsedMultimodalItem.Cta]) or null for custom elements or elements without a representation.
+ */
+internal class RawMultimodalElement(
+    val position: Int,
+    val type: String?,
+    val rendererId: String? = null,
+    val payload: Map<String, Any?>,
+    val parsedBuiltIn: ParsedMultimodalItem?
+)
 
 /**
  * Multimodal elements for rich content
@@ -155,6 +239,7 @@ internal data class ParsedConversationMessage(
     val promptSuggestions: List<String> = emptyList(),
     val multimodalElements: List<MultimodalElement> = emptyList(),
     val orderedElements: List<ParsedMultimodalItem> = emptyList(),
+    val rawElements: List<RawMultimodalElement> = emptyList(),
     val sources: List<Citation> = emptyList(),
     val feedbackEligible: Boolean = false,
     val linkHints: List<LinkHint> = emptyList()

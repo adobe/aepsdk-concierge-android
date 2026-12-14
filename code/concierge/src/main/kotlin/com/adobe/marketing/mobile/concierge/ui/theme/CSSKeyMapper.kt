@@ -256,6 +256,7 @@ internal object CSSKeyMapper {
         ColorToken("input-text-color") { existing, color -> existing?.copy(text = color) ?: ConciergeInputColors(text = color) },
         ColorToken("input-focus-outline-color") { existing, color -> existing?.copy(outlineFocus = color) ?: ConciergeInputColors(outlineFocus = color) },
         ColorToken("input-send-icon-color") { existing, color -> existing?.copy(sendIconColor = color) ?: ConciergeInputColors(sendIconColor = color) },
+        ColorToken("input-clear-icon-color") { existing, color -> existing?.copy(clearIconColor = color) ?: ConciergeInputColors(clearIconColor = color) },
         ColorToken("input-send-arrow-icon-color") { existing, color -> existing?.copy(sendArrowIconColor = color) ?: ConciergeInputColors(sendArrowIconColor = color) },
         ColorToken("input-send-arrow-background-color") { existing, color ->
             existing?.copy(sendArrowBackgroundColor = color) ?: ConciergeInputColors(sendArrowBackgroundColor = color)
@@ -346,10 +347,55 @@ internal object CSSKeyMapper {
             )
         },
         "line-height-body" to { cssValue, theme ->
-            val lineHeight = CSSValueConverter.parseLineHeight(cssValue)
+            val lineHeight = CSSValueConverter.parsePxValue(cssValue)
+                ?.takeIf(MessageTypographyValidator::isValidFontSize)
+            if (lineHeight == null) {
+                Log.w(LOG_TAG, "Ignoring invalid --line-height-body; expected a finite positive multiplier or pixel value.")
+                theme
+            } else {
+                val absolute = cssValue.trim().endsWith("px", ignoreCase = true)
+                val typography = theme.typography ?: ConciergeTypography()
+                theme.copy(typography = typography.copy(
+                    lineHeight = lineHeight.takeUnless { absolute },
+                    lineHeightPx = lineHeight.takeIf { absolute }
+                ))
+            }
+        },
+        "message-font-size" to { cssValue, theme ->
+            val fontSize = CSSValueConverter.parsePxValue(cssValue)?.takeIf(MessageTypographyValidator::isValidFontSize)
+            if (fontSize == null) {
+                Log.w(LOG_TAG, "Ignoring invalid --message-font-size; expected a finite positive pixel value.")
+                theme
+            } else theme.copy(
+                typography = theme.typography?.copy(fontSize = fontSize)
+                    ?: ConciergeTypography(fontSize = fontSize)
+            )
+        },
+        "message-font-weight" to { cssValue, theme ->
+            val fontWeight = CSSValueConverter.parseFontWeightOrNull(cssValue)?.takeIf(MessageTypographyValidator::isValidFontWeight)
+            if (fontWeight == null) {
+                Log.w(LOG_TAG, "Ignoring invalid --message-font-weight; expected a weight from 1 to 1000.")
+                theme
+            } else theme.copy(
+                typography = theme.typography?.copy(fontWeight = fontWeight)
+                    ?: ConciergeTypography(fontWeight = fontWeight)
+            )
+        },
+        "message-concierge-link-font-weight" to { cssValue, theme ->
+            val linkFontWeight = CSSValueConverter.parseFontWeightOrNull(cssValue)?.takeIf(MessageTypographyValidator::isValidFontWeight)
+            if (linkFontWeight == null) {
+                Log.w(LOG_TAG, "Ignoring invalid --message-concierge-link-font-weight; expected a weight from 1 to 1000.")
+                theme
+            } else theme.copy(
+                typography = theme.typography?.copy(linkFontWeight = linkFontWeight)
+                    ?: ConciergeTypography(linkFontWeight = linkFontWeight)
+            )
+        },
+        "message-concierge-link-underline" to { cssValue, theme ->
+            val linkUnderline = cssValue.trim().equals("false", ignoreCase = true).not()
             theme.copy(
-                typography = theme.typography?.copy(lineHeight = lineHeight)
-                    ?: ConciergeTypography(lineHeight = lineHeight)
+                typography = theme.typography?.copy(linkUnderline = linkUnderline)
+                    ?: ConciergeTypography(linkUnderline = linkUnderline)
             )
         },
         
@@ -1110,16 +1156,33 @@ internal object CSSKeyMapper {
     
     /**
      * Applies CSS value to ConciergeThemeTokens using the mapped assignment function.
+     * Unrecognized `--`-prefixed keys are retained, trimmed, in [ConciergeThemeTokens.cssVariables]
+     * (bounded by [MAX_CSS_VARIABLES] / [MAX_CSS_VARIABLE_VALUE_LENGTH]) so custom renderers can
+     * read their own theme keys.
      * Returns the updated theme.
      */
     fun apply(cssKey: String, cssValue: String, theme: ConciergeThemeTokens): ConciergeThemeTokens {
+        val key = cssKey.trim()
         // Remove -- prefix if present
-        val normalizedKey = cssKey.removePrefix("--")
+        val normalizedKey = key.removePrefix("--")
         
         // Find and execute the assignment function
-        return cssToAssignmentMap[normalizedKey]?.invoke(cssValue, theme) ?: run {
-            Log.d(LOG_TAG, "Unknown CSS key '$normalizedKey' ignored.")
-            theme
+        return cssToAssignmentMap[normalizedKey]?.invoke(cssValue, theme) ?: retainCustomVariable(key, cssValue.trim(), theme)
+    }
+
+    internal const val MAX_CSS_VARIABLES = 256
+    internal const val MAX_CSS_VARIABLE_VALUE_LENGTH = 512
+
+    private fun retainCustomVariable(cssKey: String, cssValue: String, theme: ConciergeThemeTokens): ConciergeThemeTokens {
+        val isRetainableCustomVariable = cssKey.startsWith("--") &&
+            cssKey.length > 2 &&
+            cssValue.isNotEmpty() &&
+            cssValue.length <= MAX_CSS_VARIABLE_VALUE_LENGTH &&
+            (cssKey in theme.cssVariables || theme.cssVariables.size < MAX_CSS_VARIABLES)
+        if (!isRetainableCustomVariable) {
+            Log.d(LOG_TAG, "Unknown CSS key '${cssKey.removePrefix("--")}' ignored.")
+            return theme
         }
+        return theme.copy(cssVariables = theme.cssVariables + (cssKey to cssValue))
     }
 }

@@ -26,6 +26,10 @@ data class ConciergeThemeTokens(
     val cssLayout: ConciergeLayout? = null,
     val typography: ConciergeTypography? = null,
     val components: ConciergeComponentsConfig? = null,
+    /**
+     * Theme-block keys (e.g. `--my-card-background-color`) the SDK has no typed mapping for,
+     * keyed with their `--` prefix. Lets custom renderers read their own theme values.
+     */
     val cssVariables: Map<String, String> = emptyMap()
 )
 
@@ -34,7 +38,17 @@ data class ConciergeThemeTokens(
  */
 data class ConciergeTypography(
     val fontFamily: String? = null,
-    val lineHeight: Double? = null
+    val lineHeight: Double? = null,
+    /** Positive finite message body size in sp. Invalid values are ignored by [ConciergeTheme]. */
+    val fontSize: Double? = null,
+    /** Message body font weight (1-1000). Null or invalid values use the text style default. */
+    val fontWeight: Int? = null,
+    /** Inline link weight (1-1000). Null or invalid values inherit body weight; Markdown bold stays at least 700. */
+    val linkFontWeight: Int? = null,
+    /** Whether inline hyperlinks in message text are underlined. Defaults to true (WCAG 1.4.1). */
+    val linkUnderline: Boolean = true,
+    /** Absolute body line height in sp; takes precedence over the unitless [lineHeight] multiplier. */
+    val lineHeightPx: Double? = null
 )
 
 /**
@@ -403,7 +417,9 @@ data class ConciergeCitationsBehavior(
     val phoneIcon: String? = null,
     val storeIcon: String? = null,
     val defaultLinkIcon: String? = null,
-    val linkIconStyle: ConciergeLinkIconStyle? = null
+    val linkIconStyle: ConciergeLinkIconStyle? = null,
+    /** Whether inline citation number badges are rendered in the message text. The "Sources" footer is unaffected. */
+    val showCitationNumbers: Boolean = true
 )
 
 /**

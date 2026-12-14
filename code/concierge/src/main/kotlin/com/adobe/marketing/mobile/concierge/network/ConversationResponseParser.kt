@@ -68,10 +68,12 @@ internal object ConversationResponseParser {
     private const val FIELD_SECONDARY = "secondary"
     private const val FIELD_BUTTON_TEXT = "text"
     private const val FIELD_BUTTON_URL = "url"
+    private const val FIELD_SUMMARY = "summary"
     private const val FIELD_ENTITY_INFO = "entity_info"
     private const val FIELD_PRODUCT_PRICE = "productPrice"
     private const val FIELD_PRODUCT_WAS_PRICE = "productWasPrice"
     private const val FIELD_PRODUCT_BADGE = "productBadge"
+    private const val FIELD_RENDERER_ID = "rendererId"
     private const val ELEMENT_TYPE_CTA_BUTTON = "ctaButton"
 
     // voice bootstrap field names
@@ -181,7 +183,8 @@ internal object ConversationResponseParser {
 
         val promptSuggestions = extractPromptSuggestions(response)
 
-        val orderedElements = extractOrderedElements(response)
+        val rawElements = extractElements(response)
+        val orderedElements = rawElements.mapNotNull { it.parsedBuiltIn }
         val multimodalElements = orderedElements.filterIsInstance<ParsedMultimodalItem.Card>().map { it.element }
         val sources = extractSources(response)
         val feedbackInfo = DataReader.optTypedMap(Any::class.java, response, FIELD_FEEDBACK, null)
@@ -197,6 +200,7 @@ internal object ConversationResponseParser {
             promptSuggestions = promptSuggestions,
             multimodalElements = multimodalElements,
             orderedElements = orderedElements,
+            rawElements = rawElements,
             sources = sources,
             feedbackEligible = feedbackEligible,
             linkHints = linkHints
@@ -212,12 +216,22 @@ internal object ConversationResponseParser {
             ?: emptyList()).filter { it.isNotEmpty() }
 
     /**
-     * Extracts ordered elements from the response, preserving original array position.
-     * Each element is parsed as either a [ParsedMultimodalItem.Cta] (for ctaButton elements)
-     * or a [ParsedMultimodalItem.Card] (for all other element types).
+     * Extracts the built-in elements from the response in array order: a
+     * [ParsedMultimodalItem.Cta] for `ctaButton` elements and a [ParsedMultimodalItem.Card] for
+     * other built-in elements. Custom elements and elements that fail parsing are left out.
      * The voice agent's `ui_payload` uses the same shape.
      */
-    internal fun extractOrderedElements(response: Map<String, Any?>): List<ParsedMultimodalItem> {
+    internal fun extractOrderedElements(response: Map<String, Any?>): List<ParsedMultimodalItem> =
+        extractElements(response).mapNotNull { it.parsedBuiltIn }
+
+    /**
+     * Extracts every element from the response in array order, each with its complete dictionary
+     * (for native card dispatch) and its built-in representation when it has one: a
+     * [ParsedMultimodalItem.Cta] for `ctaButton` elements and a [ParsedMultimodalItem.Card] for
+     * other built-in elements. Custom elements and elements that fail parsing have no built-in
+     * representation. A custom element without a valid `rendererId` is kept but never rendered.
+     */
+    private fun extractElements(response: Map<String, Any?>): List<RawMultimodalElement> {
         val multimodalRaw = response[FIELD_MULTIMODAL_ELEMENTS] ?: return emptyList()
         if (multimodalRaw is List<*>) return emptyList()
         val multimodalMap = multimodalRaw as? Map<*, *> ?: return emptyList()
@@ -230,42 +244,59 @@ internal object ConversationResponseParser {
             null
         ) ?: return emptyList()
 
-        val items = mutableListOf<ParsedMultimodalItem>()
-        elementsList.forEachIndexed { i, elementMap ->
-            val elementType = DataReader.optString(elementMap, FIELD_TYPE, "")
-            if (elementType == ELEMENT_TYPE_CTA_BUTTON) {
-                val ctaButton = parseCtaButton(elementMap)
-                if (ctaButton != null) {
-                    items.add(ParsedMultimodalItem.Cta(ctaButton))
+        return elementsList.mapIndexed { i, elementMap ->
+            val elementType = elementMap[FIELD_TYPE] as? String
+            val rendererId = if (elementType == CUSTOM_ELEMENT_TYPE) {
+                (elementMap[FIELD_RENDERER_ID] as? String)?.takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
+            val parsedBuiltIn: ParsedMultimodalItem? = if (elementType == CUSTOM_ELEMENT_TYPE) {
+                if (rendererId == null) {
+                    Log.warning(ConciergeConstants.EXTENSION_NAME, TAG, "Dropping custom element ${i + 1}: missing rendererId.")
+                }
+                null
+            } else if (elementType == ELEMENT_TYPE_CTA_BUTTON) {
+                parseCtaButton(elementMap)?.let { ctaButton ->
                     Log.debug(ConciergeConstants.EXTENSION_NAME, TAG, "Parsed CTA button ${i + 1}: label=${ctaButton.label}")
-                } else {
+                    ParsedMultimodalItem.Cta(ctaButton)
+                } ?: run {
                     Log.warning(ConciergeConstants.EXTENSION_NAME, TAG, "Failed to parse CTA button element ${i + 1}.")
+                    null
                 }
             } else {
-                val element = parseMultimodalElement(elementMap)
-                if (element != null) {
-                    items.add(ParsedMultimodalItem.Card(element))
+                parseMultimodalElement(elementMap)?.let { element ->
                     Log.debug(ConciergeConstants.EXTENSION_NAME, TAG, "Parsed card element ${i + 1}: id=${element.id}")
-                } else {
-                    Log.warning(ConciergeConstants.EXTENSION_NAME, TAG, "Failed to parse card element ${i + 1}.")
+                    ParsedMultimodalItem.Card(element)
+                } ?: run {
+                    Log.debug(ConciergeConstants.EXTENSION_NAME, TAG, "Element ${i + 1} has no built-in representation.")
+                    null
                 }
             }
+            RawMultimodalElement(
+                position = i,
+                type = elementType,
+                rendererId = rendererId,
+                payload = elementMap,
+                parsedBuiltIn = parsedBuiltIn
+            )
         }
-        return items
     }
 
     /**
      * Parses a CTA button from an element map.
-     * Reads label and url from entity_info.primary.text and entity_info.primary.url.
-     * Returns null if label or url is missing.
+     * Reads label, url and an optional summary from entity_info.primary.text, entity_info.primary.url
+     * and entity_info.primary.summary (a non-blank string, trimmed).
+     * Returns null if label or url is missing or blank.
      */
     private fun parseCtaButton(elementMap: Map<String, Any?>): CtaButton? {
         val entityInfo = DataReader.optTypedMap(Any::class.java, elementMap, FIELD_ENTITY_INFO, null)
         val primaryAction = entityInfo?.let { DataReader.optTypedMap(Any::class.java, it, FIELD_PRIMARY, null) }
-        val label = DataReader.optString(primaryAction, FIELD_BUTTON_TEXT, null)?.takeIf { it.isNotEmpty() }
-        val url = DataReader.optString(primaryAction, FIELD_BUTTON_URL, null)?.takeIf { it.isNotEmpty() }
-        if (label.isNullOrEmpty() || url.isNullOrEmpty()) return null
-        return CtaButton(label = label, url = url)
+        val label = DataReader.optString(primaryAction, FIELD_BUTTON_TEXT, null)?.takeIf { it.isNotBlank() }
+        val url = DataReader.optString(primaryAction, FIELD_BUTTON_URL, null)?.takeIf { it.isNotBlank() }
+        if (label == null || url == null) return null
+        val summary = DataReader.optString(primaryAction, FIELD_SUMMARY, null)?.trim()?.takeIf { it.isNotEmpty() }
+        return CtaButton(label = label, url = url, summary = summary)
     }
 
     /**

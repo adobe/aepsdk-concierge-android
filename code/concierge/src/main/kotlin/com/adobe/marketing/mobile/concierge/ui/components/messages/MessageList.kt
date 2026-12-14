@@ -54,7 +54,8 @@ internal fun privacyNoticeIndex(
 internal fun shouldFillRemainingHeight(
     messages: List<ChatMessage>,
     index: Int,
-    voiceScrollAnchorIndex: Int?
+    voiceScrollAnchorIndex: Int?,
+    lastUserIndex: Int = messages.indexOfLast { it.isFromUser }
 ): Boolean {
     if (index != messages.lastIndex || index < 0) return false
     if (voiceScrollAnchorIndex != null && voiceScrollAnchorIndex in 0..index &&
@@ -62,7 +63,7 @@ internal fun shouldFillRemainingHeight(
     ) {
         return true
     }
-    return !messages[index].isFromUser && messages.indexOfLast { it.isFromUser } == index - 1
+    return !messages[index].isFromUser && lastUserIndex == index - 1
 }
 
 /**
@@ -86,15 +87,6 @@ internal fun scrollTargetIndex(
 }
 
 /**
- * The list key for [message]. A message without a server [ChatMessage.interactionId] or a
- * [ChatMessage.localId] is keyed by its content, which must then not change.
- */
-internal fun messageKey(message: ChatMessage): String =
-    message.interactionId
-        ?: message.localId
-        ?: "${message.timestamp}:${message.isFromUser}:${message.text.hashCode()}"
-
-/**
  * Component that displays a list of chat messages.
  */
 @Composable
@@ -116,10 +108,11 @@ internal fun MessageList(
     // Keep track of the last message index we've scrolled to the top
     var lastScrolledIndex by remember { mutableStateOf<Int?>(null) }
 
+    val lastUserIndex = remember(messages) { messages.indexOfLast { it.isFromUser } }
     val privacyNoticeIndex = remember(messages, privacyNotice) { privacyNoticeIndex(messages, privacyNotice) }
 
     // When a new user message (or voice anchor) arrives, scroll so that it is anchored at the top
-    LaunchedEffect(messages.size, voiceScrollAnchorIndex) {
+    LaunchedEffect(lastUserIndex, voiceScrollAnchorIndex) {
         val target = scrollTargetIndex(messages, voiceScrollAnchorIndex, lastScrolledIndex)
         if (target != null) {
             listState.animateScrollToItem(target)
@@ -135,11 +128,11 @@ internal fun MessageList(
             // Show messages in chronological order (oldest first, newest last)
             itemsIndexed(
                 items = messages,
-                key = { _, message -> messageKey(message) }
+                key = { _, message -> message.localId }
             ) { index, message ->
                 // Set the filling item's minimum height to the parent height so the response
                 // "fills the screen", but allow it to extend beyond if the content is larger.
-                val shouldFillRemaining = shouldFillRemainingHeight(messages, index, voiceScrollAnchorIndex)
+                val shouldFillRemaining = shouldFillRemainingHeight(messages, index, voiceScrollAnchorIndex, lastUserIndex)
 
                 Box(
                     modifier = (
