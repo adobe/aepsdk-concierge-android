@@ -32,7 +32,6 @@ import com.adobe.marketing.mobile.concierge.network.Citation
 import com.adobe.marketing.mobile.concierge.network.CtaButton
 import com.adobe.marketing.mobile.concierge.network.MultimodalElement
 import com.adobe.marketing.mobile.concierge.network.ParsedMultimodalItem
-import com.adobe.marketing.mobile.concierge.ui.components.messages.messageKey
 import com.adobe.marketing.mobile.concierge.ui.state.ChatEvent
 import com.adobe.marketing.mobile.concierge.ui.state.ChatMessage
 import com.adobe.marketing.mobile.concierge.ui.state.ChatScreenState
@@ -469,12 +468,12 @@ class ConciergeChatViewModelVoiceSessionTest {
         val session = startConnectedSession(vm)
 
         session.transcript("Yes", VoiceTranscriptRole.USER)
-        val key = messageKey(vm.messages.value.single())
+        val key = vm.messages.value.single().localId
         session.transcript("Yes please", VoiceTranscriptRole.USER, isFinal = true)
-        assertEquals(key, messageKey(vm.messages.value.single()))
+        assertEquals(key, vm.messages.value.single().localId)
 
         session.transcript("Yes please", VoiceTranscriptRole.USER, isFinal = true)
-        assertEquals(2, vm.messages.value.map(::messageKey).distinct().size)
+        assertEquals(2, vm.messages.value.map { it.localId }.distinct().size)
     }
 
     @Test
@@ -593,7 +592,7 @@ class ConciergeChatViewModelVoiceSessionTest {
     }
 
     @Test
-    fun `turn end with only CTAs drops the suggestions, like a typed turn`() = runTest(testDispatcher) {
+    fun `turn end with only CTAs puts the suggestions on the last CTA, like a typed turn`() = runTest(testDispatcher) {
         val vm = makeViewModel()
         val session = startConnectedSession(vm)
         val cta = CtaButton("Shop", "https://example.com/shop")
@@ -604,7 +603,7 @@ class ConciergeChatViewModelVoiceSessionTest {
         )
 
         assertEquals(listOf(false to "Hello!", false to "Shop"), vm.texts())
-        assertTrue(vm.messages.value.all { it.promptSuggestions.isEmpty() })
+        assertEquals(listOf(emptyList(), listOf("Shoes")), vm.messages.value.map { it.promptSuggestions })
     }
 
     @Test
