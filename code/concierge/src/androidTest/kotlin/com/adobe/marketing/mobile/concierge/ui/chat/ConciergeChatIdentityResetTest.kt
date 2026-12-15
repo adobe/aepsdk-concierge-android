@@ -392,7 +392,12 @@ class ConciergeChatIdentityResetTest {
     }
 
     private fun clickNative(predicate: (AccessibilityNodeInfo) -> Boolean) {
-        var node: AccessibilityNodeInfo? = requireNotNull(nativeNode(predicate))
+        var target: AccessibilityNodeInfo? = null
+        await("native click target") {
+            target = nativeNode(predicate)
+            target != null
+        }
+        var node: AccessibilityNodeInfo? = requireNotNull(target)
         while (node != null && node.actionList.none { it.id == AccessibilityNodeInfo.ACTION_CLICK }) {
             node = node.parent
         }
