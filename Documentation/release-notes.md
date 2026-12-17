@@ -30,7 +30,7 @@ compiled against the previous class must be recompiled when upgrading.
 ### Disclaimer alignment
 
 Added `--disclaimer-text-align` to configure disclaimer alignment. Unknown values
-now log a warning and default to center, matching iOS.
+log a warning and fall back to center, matching iOS.
 
 **Binary compatibility:** `disclaimerTextAlign` is appended to the public
 `ConciergeLayout` data class to preserve the position of existing destructured

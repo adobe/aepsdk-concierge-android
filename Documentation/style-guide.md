@@ -1129,7 +1129,7 @@ The full-screen chat dialog retains full-display window sizing and delegates sys
 |--------------|-----------------|------|---------|-------------|
 | `--disclaimer-font-size` | `cssLayout.disclaimerFontSize` | `Double` | `12.0` | Disclaimer font size (sp) |
 | `--disclaimer-font-weight` | `cssLayout.disclaimerFontWeight` | `Int` | `400` | Disclaimer font weight |
-| `--disclaimer-text-align` | `cssLayout.disclaimerTextAlign` | `ConciergeTextAlignment?` | `null` (`CENTER`) | Disclaimer text alignment. Accepts `"left"` / `"leading"` / `"start"`, `"center"` / `"justify"`, or `"right"` / `"trailing"` / `"end"`; values are case-insensitive. |
+| `--disclaimer-text-align` | `cssLayout.disclaimerTextAlign` | `ConciergeTextAlignment?` | `null` (`CENTER`) | Disclaimer text alignment. Accepts `"left"` / `"leading"` / `"start"`, `"center"` / `"justify"`, or `"right"` / `"trailing"` / `"end"`; values are case-insensitive. `"left"` / `"right"` map to start / end and mirror in RTL layouts. |
 
 ### Layout - Welcome Screen
 

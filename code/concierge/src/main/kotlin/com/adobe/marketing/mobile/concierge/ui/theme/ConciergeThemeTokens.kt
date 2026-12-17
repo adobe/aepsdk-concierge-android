@@ -191,6 +191,8 @@ data class ConciergeLayout(
     val spacing: ConciergeSpacingLayout? = null,
     val sizing: ConciergeSizingLayout? = null,
     val positioning: ConciergePositioningLayout? = null,
+
+    // Disclaimer (appended to preserve existing componentN positions)
     val disclaimerTextAlign: ConciergeTextAlignment? = null
 )
 
