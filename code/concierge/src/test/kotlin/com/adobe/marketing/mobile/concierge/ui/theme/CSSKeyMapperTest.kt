@@ -77,9 +77,29 @@ class CSSKeyMapperTest {
 
     @Test
     fun `disclaimer text alignment maps to layout`() {
-        val result = CSSKeyMapper.apply("--disclaimer-text-align", "right", emptyTheme)
+        val cases = mapOf(
+            "left" to ConciergeTextAlignment.START,
+            " Leading " to ConciergeTextAlignment.START,
+            "START" to ConciergeTextAlignment.START,
+            "center" to ConciergeTextAlignment.CENTER,
+            "justify" to ConciergeTextAlignment.CENTER,
+            "right" to ConciergeTextAlignment.END,
+            "TRAILING" to ConciergeTextAlignment.END,
+            "end" to ConciergeTextAlignment.END
+        )
+        for ((value, expected) in cases) {
+            val result = CSSKeyMapper.apply("--disclaimer-text-align", value, emptyTheme)
+            assertEquals(value, expected, result.cssLayout?.disclaimerTextAlign)
+        }
+    }
 
-        assertEquals(ConciergeTextAlignment.END, result.cssLayout?.disclaimerTextAlign)
+    @Test
+    fun `invalid disclaimer text alignment defaults to center`() {
+        val existing = ConciergeThemeTokens(cssLayout = ConciergeLayout(disclaimerTextAlign = ConciergeTextAlignment.END))
+        for (value in listOf("", "centre", "inherit")) {
+            val result = CSSKeyMapper.apply("--disclaimer-text-align", value, existing)
+            assertEquals(value, ConciergeTextAlignment.CENTER, result.cssLayout?.disclaimerTextAlign)
+        }
     }
 
     @Test

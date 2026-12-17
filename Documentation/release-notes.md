@@ -26,3 +26,14 @@ constructor and generated `copy` signatures.
 Default parameter values preserve ordinary source calls that omit the new
 parameters, but do not preserve binary compatibility. Applications and libraries
 compiled against the previous class must be recompiled when upgrading.
+
+### Disclaimer alignment
+
+Added `--disclaimer-text-align` to configure disclaimer alignment. Unknown values
+now log a warning and default to center, matching iOS.
+
+**Binary compatibility:** `disclaimerTextAlign` is appended to the public
+`ConciergeLayout` data class to preserve the position of existing destructured
+components, but adding the parameter changes its constructor and generated
+`copy` signatures. Applications and libraries compiled against the previous
+class must be recompiled when upgrading.

@@ -676,7 +676,10 @@ internal object CSSKeyMapper {
             }
         },
         "disclaimer-text-align" to { cssValue, theme ->
-            val alignment = ConciergeTextAlignment.fromString(cssValue)
+            val alignment = ConciergeTextAlignment.fromStringOrNull(cssValue) ?: run {
+                Log.w(LOG_TAG, "Invalid --disclaimer-text-align; defaulting to center.")
+                ConciergeTextAlignment.CENTER
+            }
             updateLayout(theme) { layout ->
                 layout?.copy(disclaimerTextAlign = alignment)
                     ?: ConciergeLayout(disclaimerTextAlign = alignment)
