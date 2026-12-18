@@ -15,7 +15,11 @@ package com.adobe.marketing.mobile.concierge.ui.components.disclaimer
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextAlign
 import com.adobe.marketing.mobile.concierge.ui.theme.ConciergeStyles
 import com.adobe.marketing.mobile.concierge.ui.theme.ConciergeTheme
 import com.adobe.marketing.mobile.concierge.ui.theme.ConciergeThemeData
@@ -76,7 +80,70 @@ class ConciergeDisclaimerTest {
         }
         composeTestRule.runOnIdle {
             assertEquals(expectedColor, resolvedStyle.linkTextColor)
+            assertEquals(TextAlign.Center, resolvedStyle.textAlign)
         }
+    }
+
+    @Test
+    fun disclaimer_alignmentCanBeConfiguredFromTheme() {
+        val json = """{"theme": {"--disclaimer-text-align": "left"}}"""
+        val theme = ConciergeThemeData(
+            config = requireNotNull(ThemeParser.parseThemeJson(json)),
+            tokens = requireNotNull(ThemeParser.parseThemeTokens(json))
+        )
+        lateinit var resolvedStyle: ConciergeStyles.DisclaimerStyle
+
+        composeTestRule.setContent {
+            ConciergeTheme(theme = theme) {
+                resolvedStyle = ConciergeStyles.disclaimerStyle
+            }
+        }
+
+        composeTestRule.runOnIdle {
+            assertEquals(TextAlign.Start, resolvedStyle.textAlign)
+        }
+    }
+
+    @Test
+    fun disclaimer_plainTextAppliesConfiguredAlignment() {
+        assertRenderedAlignment(withLink = false, alignment = "right", expected = TextAlign.End)
+    }
+
+    @Test
+    fun disclaimer_linkedTextAppliesConfiguredAlignment() {
+        assertRenderedAlignment(withLink = true, alignment = "right", expected = TextAlign.End)
+    }
+
+    @Test
+    fun disclaimer_plainTextAppliesDefaultAlignment() {
+        assertRenderedAlignment(withLink = false, alignment = null, expected = TextAlign.Center)
+    }
+
+    @Test
+    fun disclaimer_linkedTextAppliesDefaultAlignment() {
+        assertRenderedAlignment(withLink = true, alignment = null, expected = TextAlign.Center)
+    }
+
+    private fun assertRenderedAlignment(withLink: Boolean, alignment: String?, expected: TextAlign) {
+        val json = if (alignment == null) "{}" else """{"theme": {"--disclaimer-text-align": "$alignment"}}"""
+        val theme = ConciergeThemeData(
+            config = requireNotNull(ThemeParser.parseThemeJson(json)),
+            tokens = requireNotNull(ThemeParser.parseThemeTokens(json))
+        )
+        val disclaimer = DisclaimerConfig(
+            text = "Read {Terms}.",
+            links = if (withLink) listOf(DisclaimerLink("Terms", "https://example.com/terms")) else emptyList()
+        )
+        composeTestRule.setContent {
+            ConciergeTheme(theme = theme) {
+                ConciergeDisclaimer(disclaimerConfig = disclaimer, onEvent = {})
+            }
+        }
+
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeTestRule.onNodeWithText("Read Terms.").assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertEquals(expected, layouts.single().layoutInput.style.textAlign)
     }
 
     @Test

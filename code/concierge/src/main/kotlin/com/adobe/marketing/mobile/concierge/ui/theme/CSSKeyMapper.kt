@@ -675,6 +675,16 @@ internal object CSSKeyMapper {
                 layout?.copy(disclaimerFontWeight = weight) ?: ConciergeLayout(disclaimerFontWeight = weight)
             }
         },
+        "disclaimer-text-align" to { cssValue, theme ->
+            val alignment = ConciergeTextAlignment.fromStringOrNull(cssValue) ?: run {
+                Log.w(LOG_TAG, "Invalid --disclaimer-text-align; defaulting to center.")
+                ConciergeTextAlignment.CENTER
+            }
+            updateLayout(theme) { layout ->
+                layout?.copy(disclaimerTextAlign = alignment)
+                    ?: ConciergeLayout(disclaimerTextAlign = alignment)
+            }
+        },
         
         // Layout - Welcome Order
         "welcome-input-order" to { cssValue, theme ->

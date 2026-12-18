@@ -19,7 +19,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.SpanStyle
 import com.adobe.marketing.mobile.concierge.ConciergeConstants
 import com.adobe.marketing.mobile.concierge.ui.components.links.LinkedTextFormatter
@@ -66,7 +65,7 @@ internal fun ConciergeDisclaimer(
             text = annotatedText,
             style = style.textStyle,
             color = style.textColor,
-            textAlign = TextAlign.Center,
+            textAlign = style.textAlign,
             modifier = modifierWithPadding
         )
     } else {
@@ -74,7 +73,7 @@ internal fun ConciergeDisclaimer(
             text = annotatedText,
             textStyle = style.textStyle,
             handleLink = linkClickHandler,
-            textAlign = TextAlign.Center,
+            textAlign = style.textAlign,
             modifier = modifierWithPadding
         )
     }

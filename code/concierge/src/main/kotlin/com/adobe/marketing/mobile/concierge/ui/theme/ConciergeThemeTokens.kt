@@ -190,7 +190,10 @@ data class ConciergeLayout(
     // Nested layout for hierarchical themes
     val spacing: ConciergeSpacingLayout? = null,
     val sizing: ConciergeSizingLayout? = null,
-    val positioning: ConciergePositioningLayout? = null
+    val positioning: ConciergePositioningLayout? = null,
+
+    // Disclaimer (appended to preserve existing componentN positions)
+    val disclaimerTextAlign: ConciergeTextAlignment? = null
 )
 
 /**
@@ -278,12 +281,14 @@ enum class ConciergeTextAlignment(val value: String) {
     END("end");
 
     companion object {
-        fun fromString(value: String?): ConciergeTextAlignment =
+        fun fromString(value: String?): ConciergeTextAlignment = fromStringOrNull(value) ?: START
+
+        internal fun fromStringOrNull(value: String?): ConciergeTextAlignment? =
             when (value?.trim()?.lowercase()) {
                 "left", "leading", "start" -> START
                 "right", "trailing", "end" -> END
                 "center", "justify" -> CENTER
-                else -> START
+                else -> null
             }
     }
 }
