@@ -19,4 +19,8 @@
     <string name="concierge_privacy_notice_show_less">Show less</string>
     <string name="concierge_privacy_notice_expanded">Expanded</string>
     <string name="concierge_privacy_notice_collapsed">Collapsed</string>
+    <!-- Confirmation before a link inside the in-app WebView opens another app. -->
+    <string name="concierge_webview_open_external_title">Open another app?</string>
+    <string name="concierge_webview_open_external_confirm">Open</string>
+    <string name="concierge_webview_open_external_cancel">Cancel</string>
 </resources>
