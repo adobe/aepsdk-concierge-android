@@ -19,6 +19,7 @@ import junit.framework.TestCase.assertFalse
 import junit.framework.TestCase.assertNotNull
 import junit.framework.TestCase.assertNull
 import junit.framework.TestCase.assertTrue
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class ThemeParserTest {
@@ -1054,6 +1055,28 @@ class ThemeParserTest {
             FeedbackDisplayMode.ACTION,
             ThemeParser.parseThemeTokens(actionJson)?.behavior?.feedback?.displayMode
         )
+    }
+
+    @Test
+    fun `only the nested enableAutoScroll flag opts into turn scrolling`() {
+        listOf(
+            """{"autoScrollToBottom":true}""" to false,
+            """{"autoScrollToBottom":true,"chat":{}}""" to false,
+            """{"autoScrollToBottom":true,"chat":{"enableAutoScroll":false}}""" to false,
+            """{"autoScrollToBottom":false,"chat":{"enableAutoScroll":true}}""" to true
+        ).forEach { (behaviorJson, expected) ->
+            val tokens = requireNotNull(ThemeParser.parseThemeTokens("""{"behavior":$behaviorJson}"""))
+            assertEquals(behaviorJson, expected, tokens.behavior.chat?.enableAutoScroll == true)
+        }
+        assertEquals(false, ConciergeChatBehavior().enableAutoScroll)
+
+        val parse = { json: String -> requireNotNull(ThemeParser.parseThemeTokens(json)?.behavior?.chat) }
+        val enabled = parse("""{"behavior":{"chat":{"enableAutoScroll":true}}}""")
+        val disabled = parse("""{"behavior":{"chat":{}}}""")
+        assertNotEquals(disabled, enabled)
+        assertEquals(enabled, parse("""{"behavior":{"chat":{"enableAutoScroll":true}}}"""))
+        assertEquals(enabled.hashCode(), parse("""{"behavior":{"chat":{"enableAutoScroll":true}}}""").hashCode())
+        assertEquals(false, enabled.copy().enableAutoScroll)
     }
 
     @Test

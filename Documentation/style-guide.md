@@ -367,6 +367,7 @@ Feature toggles and interaction configuration.
 | `behavior.chat.messageAlignment` | `ConciergeTextAlignment` | `"start"` | Agent message alignment. Accepts `"start"` / `"leading"` / `"left"`, `"center"` / `"justify"`, or `"end"` / `"trailing"` / `"right"`. Case-insensitive; unknown values fall back to `"start"`. |
 | `behavior.chat.messageWidth` | string | `"100%"` | Max message width (e.g., `"100%"`, `"768px"`) |
 | `behavior.chat.userMessageBubbleStyle` | string | `"default"` | User message bubble shape. `"default"` = all corners rounded; `"balloon"` = rounded except bottom-right corner is square (speech balloon style). Corner radius is controlled by `--message-border-radius` (default `12dp`). |
+| `behavior.chat.enableAutoScroll` | boolean | `false` | When enabled, navigates once to each new transcript turn unless the user is already scrolling. When omitted or `false`, keeps the existing last-user-message scroll and viewport-height reply behavior. `behavior.autoScrollToBottom` is retained for compatibility and has no effect. |
 
 ### Privacy Notice
 
@@ -1562,6 +1563,7 @@ This section documents which properties are fully implemented, partially impleme
 | `behavior.chat.messageAlignment` | ✅ | `"start"` (default, full-width), `"center"`, or `"end"` alignment for agent message bubbles | `ChatMessageItem` |
 | `behavior.chat.messageWidth` | ⚠️ | Parsed but not implemented | - |
 | `behavior.chat.userMessageBubbleStyle` | ✅ | `"default"` (all corners rounded) or `"balloon"` (square bottom-right corner) | `ChatMessageItem` |
+| `behavior.chat.enableAutoScroll` | ✅ | Opt-in one-shot turn-start navigation | `MessageList` |
 | `behavior.welcomeCard.closeButtonAlignment` | ✅ | `"start"` or `"end"` close button position | `ChatHeader` |
 | `behavior.welcomeCard.promptFullWidth` | ✅ | Full-width cards vs compact pill chips | `SuggestedPromptItem` |
 | `behavior.welcomeCard.promptMaxLines` | ✅ | Max lines for prompt text (uniform pill height) | `SuggestedPromptItem` |

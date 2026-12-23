@@ -526,9 +526,10 @@ internal object ThemeParser {
         val chatTyped = chatMap as? MutableMap<String?, Any?>
         val chat = chatTyped?.let {
             ConciergeChatBehavior(
-                messageAlignment = ConciergeTextAlignment.fromString(DataReader.optString(it, "messageAlignment", "start") ?: "start"),
-                messageWidth = DataReader.optString(it, "messageWidth", null),
-                userMessageBubbleStyle = UserMessageBubbleStyle.fromString(DataReader.optString(it, "userMessageBubbleStyle", "default"))
+                ConciergeTextAlignment.fromString(DataReader.optString(it, "messageAlignment", "start") ?: "start"),
+                DataReader.optString(it, "messageWidth", null),
+                UserMessageBubbleStyle.fromString(DataReader.optString(it, "userMessageBubbleStyle", "default")),
+                DataReader.optBoolean(it, "enableAutoScroll", false)
             )
         }
         val promptSuggestionsMap = typedMap?.get("promptSuggestions") as? Map<*, *>

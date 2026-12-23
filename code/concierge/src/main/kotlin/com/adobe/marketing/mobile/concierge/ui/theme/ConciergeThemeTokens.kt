@@ -230,6 +230,7 @@ data class ConciergeThemeBehavior(
     val enableAnimations: Boolean = true,
     val enableHaptics: Boolean = true,
     val enableSoundEffects: Boolean = false,
+    /** Retained for compatibility; does not control transcript scrolling. */
     val autoScrollToBottom: Boolean = true,
     val showTimestamps: Boolean = false,
     val enableMarkdown: Boolean = true,
@@ -267,7 +268,35 @@ data class ConciergeChatBehavior(
     val messageAlignment: ConciergeTextAlignment = ConciergeTextAlignment.START,
     val messageWidth: String? = null,
     val userMessageBubbleStyle: UserMessageBubbleStyle = UserMessageBubbleStyle.DEFAULT
-)
+) {
+    // Kept out of the primary constructor to preserve the released constructor/copy JVM signatures.
+    /** Parsed only from `behavior.chat.enableAutoScroll`; [copy] resets it to `false`. */
+    internal var enableAutoScroll: Boolean = false
+        private set
+
+    internal constructor(
+        messageAlignment: ConciergeTextAlignment,
+        messageWidth: String?,
+        userMessageBubbleStyle: UserMessageBubbleStyle,
+        enableAutoScroll: Boolean
+    ) : this(messageAlignment, messageWidth, userMessageBubbleStyle) {
+        this.enableAutoScroll = enableAutoScroll
+    }
+
+    override fun equals(other: Any?): Boolean =
+        other is ConciergeChatBehavior &&
+            messageAlignment == other.messageAlignment &&
+            messageWidth == other.messageWidth &&
+            userMessageBubbleStyle == other.userMessageBubbleStyle &&
+            enableAutoScroll == other.enableAutoScroll
+
+    override fun hashCode(): Int {
+        var result = messageAlignment.hashCode()
+        result = 31 * result + (messageWidth?.hashCode() ?: 0)
+        result = 31 * result + userMessageBubbleStyle.hashCode()
+        return 31 * result + enableAutoScroll.hashCode()
+    }
+}
 
 /**
  * Horizontal text/content alignment with Compose-idiomatic case names (Start/End vs Leading/Trailing).
