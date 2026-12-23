@@ -76,6 +76,33 @@ class CSSKeyMapperTest {
     }
 
     @Test
+    fun `disclaimer text alignment maps to layout`() {
+        val cases = mapOf(
+            "left" to ConciergeTextAlignment.START,
+            " Leading " to ConciergeTextAlignment.START,
+            "START" to ConciergeTextAlignment.START,
+            "center" to ConciergeTextAlignment.CENTER,
+            "justify" to ConciergeTextAlignment.CENTER,
+            "right" to ConciergeTextAlignment.END,
+            "TRAILING" to ConciergeTextAlignment.END,
+            "end" to ConciergeTextAlignment.END
+        )
+        for ((value, expected) in cases) {
+            val result = CSSKeyMapper.apply("--disclaimer-text-align", value, emptyTheme)
+            assertEquals(value, expected, result.cssLayout?.disclaimerTextAlign)
+        }
+    }
+
+    @Test
+    fun `invalid disclaimer text alignment defaults to center`() {
+        val existing = ConciergeThemeTokens(cssLayout = ConciergeLayout(disclaimerTextAlign = ConciergeTextAlignment.END))
+        for (value in listOf("", "centre", "inherit")) {
+            val result = CSSKeyMapper.apply("--disclaimer-text-align", value, existing)
+            assertEquals(value, ConciergeTextAlignment.CENTER, result.cssLayout?.disclaimerTextAlign)
+        }
+    }
+
+    @Test
     fun `apply retains unknown double-dash key in cssVariables and leaves typed tokens unchanged`() {
         val result = CSSKeyMapper.apply("--unknown-key-xyz", "someValue", emptyTheme)
         assertEquals(mapOf("--unknown-key-xyz" to "someValue"), result.cssVariables)

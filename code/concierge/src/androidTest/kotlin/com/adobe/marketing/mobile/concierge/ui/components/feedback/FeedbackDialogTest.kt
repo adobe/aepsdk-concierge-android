@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotFocused
-import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -29,7 +29,13 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import com.adobe.marketing.mobile.concierge.ui.state.Feedback
 import com.adobe.marketing.mobile.concierge.ui.state.FeedbackType
+import com.adobe.marketing.mobile.concierge.ui.theme.ConciergeFeedbackBehavior
+import com.adobe.marketing.mobile.concierge.ui.theme.ConciergeThemeBehavior
+import com.adobe.marketing.mobile.concierge.ui.theme.ConciergeThemeConfig
+import com.adobe.marketing.mobile.concierge.ui.theme.ConciergeThemeData
 import com.adobe.marketing.mobile.concierge.ui.theme.ConciergeTheme
+import com.adobe.marketing.mobile.concierge.ui.theme.ConciergeThemeTokens
+import com.adobe.marketing.mobile.concierge.ui.theme.FeedbackDisplayMode
 import org.junit.Rule
 import org.junit.Test
 import org.junit.Assert.assertEquals
@@ -177,7 +183,8 @@ class FeedbackDialogTest {
     }
 
     @Test
-    fun feedbackDialog_submitButton_initiallyDisabled() {
+    fun feedbackDialog_submitButton_canSubmitWithoutCategorySelection() {
+        var submittedFeedback: Feedback? = null
         val feedback = Feedback(
             interactionId = "test-id",
             feedbackType = FeedbackType.POSITIVE
@@ -188,13 +195,56 @@ class FeedbackDialogTest {
                 FeedbackDialog(
                     feedback = feedback,
                     onDismiss = {},
-                    onSubmit = {}
+                    onSubmit = { submittedFeedback = it }
                 )
             }
         }
 
         composeTestRule.onNodeWithText("Submit")
-            .assertIsNotEnabled()
+            .assertIsEnabled()
+            .performClick()
+
+        val submitted = requireNotNull(submittedFeedback) { "Submit should invoke onSubmit" }
+        assertEquals("test-id", submitted.interactionId)
+        assertEquals(FeedbackType.POSITIVE, submitted.feedbackType)
+        assertTrue(submitted.selectedCategories.isEmpty())
+    }
+
+    @Test
+    fun feedbackDialog_actionSubmit_canSubmitWithoutCategorySelection() {
+        var submittedFeedback: Feedback? = null
+        val feedback = Feedback(
+            interactionId = "test-id",
+            feedbackType = FeedbackType.POSITIVE
+        )
+        val actionTheme = ConciergeThemeData(
+            config = ConciergeThemeConfig(),
+            tokens = ConciergeThemeTokens(
+                behavior = ConciergeThemeBehavior(
+                    feedback = ConciergeFeedbackBehavior(displayMode = FeedbackDisplayMode.ACTION)
+                )
+            )
+        )
+
+        composeTestRule.setContent {
+            ConciergeTheme(theme = actionTheme) {
+                FeedbackDialog(
+                    feedback = feedback,
+                    onDismiss = {},
+                    onSubmit = { submittedFeedback = it }
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Submit")
+            .assertIsEnabled()
+            .performClick()
+        composeTestRule.waitForIdle()
+
+        val submitted = requireNotNull(submittedFeedback) { "Submit should invoke onSubmit" }
+        assertEquals("test-id", submitted.interactionId)
+        assertEquals(FeedbackType.POSITIVE, submitted.feedbackType)
+        assertTrue(submitted.selectedCategories.isEmpty())
     }
 
     @Test
@@ -273,7 +323,7 @@ class FeedbackDialogTest {
     }
 
     @Test
-    fun feedbackDialog_notesInput_enablesSubmit() {
+    fun feedbackDialog_notesInput_keepsSubmitEnabled() {
         val feedback = Feedback(
             interactionId = "test-id",
             feedbackType = FeedbackType.POSITIVE
@@ -293,6 +343,7 @@ class FeedbackDialogTest {
             .performTextInput("Great response!")
 
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Submit").assertIsEnabled()
     }
 
     @Test

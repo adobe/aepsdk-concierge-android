@@ -55,7 +55,6 @@ internal fun ChatInputField(
     val style = ConciergeStyles.chatInputFieldStyle
     // Local text state to manage input field content
     val text = remember { mutableStateOf("") }
-    val isFocused = remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
 
     // Update local text state when inputState changes (for voice transcription)
@@ -63,11 +62,9 @@ internal fun ChatInputField(
         when (inputState) {
             UserInputState.Empty -> {
                 text.value = ""
-                isFocused.value = false
             }
 
             is UserInputState.Recording -> {
-                isFocused.value = false
                 focusManager.clearFocus()
                 // Stream partial transcription results directly to text field
                 text.value = inputState.transcription
@@ -80,13 +77,6 @@ internal fun ChatInputField(
                     text.value = inputState.content
                     // No need to notify parent - they already know about this content
                 }
-                // Mark as focused when editing
-                isFocused.value = true
-            }
-
-            else -> {
-                // Clear focus for other states
-                isFocused.value = false
             }
         }
     }
@@ -105,28 +95,23 @@ internal fun ChatInputField(
                     text.value = newText
                     // Always notify parent about text changes
                     onTextChange(newText)
-                    // Mark as focused when user is typing
-                    isFocused.value = newText.isNotEmpty()
                 }
             },
             placeholder = placeholder,
             enable = enable,
             inputState = inputState,
             isProcessing = isProcessing,
-            isFocused = isFocused.value,
             onMicPressed = onMicPressed,
             onSend = { sentText ->
                 onSend(sentText)
                 text.value = ""
                 onTextChange("")
-                isFocused.value = false
                 focusManager.clearFocus() // Dismiss keyboard after sending
             },
             onVoiceCancel = onVoiceCancel,
             onClear = {
                 text.value = ""
                 onTextChange("")
-                isFocused.value = false
             }
         )
     }
