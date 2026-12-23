@@ -46,7 +46,10 @@ import com.adobe.marketing.mobile.concierge.ui.state.ChatMessage
 import com.adobe.marketing.mobile.concierge.ui.state.MessageContent
 import com.adobe.marketing.mobile.concierge.ui.theme.ConciergeStyles
 import com.adobe.marketing.mobile.concierge.ui.theme.ConciergeTheme
+import com.adobe.marketing.mobile.concierge.ui.theme.ConciergeThemeConfig
+import com.adobe.marketing.mobile.concierge.ui.theme.ConciergeThemeData
 import com.adobe.marketing.mobile.concierge.ui.theme.PrivacyNoticeConfig
+import com.adobe.marketing.mobile.concierge.ui.theme.ThemeParser
 import com.adobe.marketing.mobile.concierge.utils.image.DefaultImageProvider
 import com.adobe.marketing.mobile.concierge.utils.image.LocalImageProvider
 import com.adobe.marketing.mobile.concierge.ui.test.ComposeTestUtils
@@ -87,10 +90,15 @@ class MessageListTest {
 
     private fun showTranscript(
         messages: State<List<ChatMessage>>,
-        controller: NativeCardController? = null
+        controller: NativeCardController? = null,
+        behaviorJson: String = """{"chat":{"enableAutoScroll":true}}"""
     ) {
+        val theme = ConciergeThemeData(
+            ConciergeThemeConfig(),
+            requireNotNull(ThemeParser.parseThemeTokens("""{"behavior":$behaviorJson}"""))
+        )
         composeTestRule.setContent {
-            ConciergeTheme {
+            ConciergeTheme(theme = theme) {
                 listState = rememberLazyListState()
                 rowSpacing = with(LocalDensity.current) { ConciergeStyles.messageListStyle.verticalSpacing.roundToPx() }
                 CompositionLocalProvider(
@@ -124,7 +132,8 @@ class MessageListTest {
                     MessageList(
                         modifier = Modifier.fillMaxWidth().height(viewportHeight.value),
                         messages = messages.value,
-                        listState = listState
+                        listState = listState,
+                        enableAutoScroll = true
                     )
                 }
             }
@@ -309,7 +318,8 @@ class MessageListTest {
                             MessageList(
                                 modifier = Modifier.fillMaxWidth().height(viewportHeight.value),
                                 messages = messages.value,
-                                listState = listState
+                                listState = listState,
+                                enableAutoScroll = true
                             )
                         }
                     }
@@ -402,6 +412,103 @@ class MessageListTest {
             assertNotSame(original, listState)
             assertEquals(before, listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset)
         }
+    }
+
+    @Test
+    fun messageList_legacyFlagDoesNotEnableTurnScrolling() {
+        val messages = mutableStateOf(history())
+        showTranscript(messages, behaviorJson = """{"autoScrollToBottom":true}""")
+        composeTestRule.runOnIdle { messages.value += text("New handoff", "handoff") }
+        assertAnchoredAt(0)
+        val start = messages.value.size
+        val user = text("Typed prompt", "typed", user = true)
+        val reply = text("Reply", "typed")
+        composeTestRule.runOnIdle { messages.value += listOf(user, reply) }
+        assertAnchoredAt(start)
+        composeTestRule.runOnIdle {
+            val layout = listState.layoutInfo
+            assertEquals(layout.viewportSize.height, layout.visibleItemsInfo.first { it.key == reply.localId }.size)
+            assertEquals(0, layout.afterContentPadding)
+        }
+    }
+
+    @Test
+    fun messageList_shrinkingSameRowRestoresAnchorButNotAfterBrowsing() {
+        val messages = mutableStateOf(history())
+        val start = messages.value.size
+        showTranscript(messages)
+        val long = text(List(18) { "Line $it" }.joinToString("\n"), "handoff")
+        val short = long.copy(content = text("Rolled back", "handoff").content)
+        composeTestRule.runOnIdle { messages.value += long }
+        assertAnchoredAt(start)
+        composeTestRule.runOnIdle {
+            assertEquals(0, listState.layoutInfo.afterContentPadding)
+            messages.value = messages.value.dropLast(1) + short
+        }
+        assertAnchoredAt(start)
+        composeTestRule.runOnIdle { messages.value = messages.value.dropLast(1) + long }
+        composeTestRule.onNode(hasScrollAction()).performTouchInput { swipeDown() }
+        val before = composeTestRule.runOnIdle {
+            (listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset).also {
+                assertTrue(it.first < start)
+                messages.value = messages.value.dropLast(1) + short
+            }
+        }
+        composeTestRule.runOnIdle {
+            assertEquals(before, listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset)
+        }
+    }
+
+    @Test
+    fun messageList_turnArrivingDuringFlingDoesNotNavigateAfterFlingOrRestore() {
+        val messages = mutableStateOf(history())
+        val restorationTester = showRestorableTranscript(messages)
+        val start = messages.value.size
+        val clock = composeTestRule.mainClock
+        clock.autoAdvance = false
+        try {
+            composeTestRule.onNode(hasScrollAction()).performTouchInput {
+                swipeDown(startY = centerY * 0.3f, endY = centerY * 1.6f, durationMillis = 100)
+            }
+            clock.advanceTimeByFrame()
+            composeTestRule.runOnIdle {
+                assertTrue("Expected an active fling after touch-up", listState.isScrollInProgress)
+                messages.value += text("New handoff during fling", "handoff")
+            }
+            clock.advanceTimeBy(80)
+        } finally {
+            clock.autoAdvance = true
+        }
+        val position = composeTestRule.runOnIdle {
+            (listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset).also {
+                assertTrue(it.first < start)
+            }
+        }
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeTestRule.runOnIdle {
+            assertEquals(position, listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset)
+        }
+    }
+
+    @Test
+    fun messageList_newTurnCanSupersedeSdkNavigation() {
+        val messages = mutableStateOf(history())
+        showTranscript(messages)
+        composeTestRule.runOnIdle { scope.launch { listState.scrollToItem(0) } }
+        val start = messages.value.size
+        val clock = composeTestRule.mainClock
+        clock.autoAdvance = false
+        try {
+            composeTestRule.runOnIdle { messages.value += text("First handoff", "first") }
+            clock.advanceTimeBy(64)
+            composeTestRule.runOnIdle {
+                assertTrue("Expected active SDK navigation", listState.isScrollInProgress)
+                messages.value += text("Second handoff", "second")
+            }
+        } finally {
+            clock.autoAdvance = true
+        }
+        assertAnchoredAt(start + 1)
     }
 
     @Test

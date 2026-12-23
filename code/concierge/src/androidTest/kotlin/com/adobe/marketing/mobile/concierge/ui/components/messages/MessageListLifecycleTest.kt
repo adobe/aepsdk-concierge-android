@@ -64,7 +64,8 @@ class MessageListLifecycleActivity : ComponentActivity() {
                     MessageList(
                         modifier = Modifier.fillMaxSize(),
                         messages = MessageListLifecycleHarness.messages.value,
-                        listState = listState
+                        listState = listState,
+                        enableAutoScroll = true
                     )
                 }
             }
@@ -158,6 +159,29 @@ class MessageListLifecycleTest {
                         .copy(turnId = "handoff-turn")
             instrumentation.waitForIdleSync()
             assertEquals(manualPosition, position(scenario))
+        } finally {
+            scenario.close()
+        }
+    }
+
+    @Test
+    fun activityReopenAnchorsTheLatestTurnAfterItArrivesInBackground() {
+        MessageListLifecycleHarness.reset()
+        populateConversation()
+        var scenario = ActivityScenario.launch(MessageListLifecycleActivity::class.java)
+        try {
+            val anchorIndex = history().size
+            awaitActivity { state().firstVisibleItemIndex == anchorIndex }
+            scrollToHistory(scenario, anchorIndex)
+            scenario.moveToState(Lifecycle.State.CREATED)
+            val latestIndex = MessageListLifecycleHarness.messages.value.size
+            MessageListLifecycleHarness.messages.value +=
+                ComposeTestUtils.createTextMessage("New handoff", timestamp = 23).copy(turnId = "new-handoff")
+            scenario.close()
+            MessageListLifecycleHarness.listState = null
+            scenario = ActivityScenario.launch(MessageListLifecycleActivity::class.java)
+            awaitActivity { state().firstVisibleItemIndex == latestIndex && !state().isScrollInProgress }
+            assertEquals(latestIndex to 0, position(scenario))
         } finally {
             scenario.close()
         }

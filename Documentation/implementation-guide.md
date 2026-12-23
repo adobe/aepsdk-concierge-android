@@ -279,13 +279,14 @@ After an accepted handoff starts, delivery failures, empty responses, and timeou
 error message to the transcript. An already-rendered `localMessage` remains visible, and the host
 app owns any failure UI based on the completion result.
 
-When a handoff starts, the transcript scrolls to the start of its turn, just as a typed prompt
-does. With `localMessage`, that agent-attributed message is the turn's start; without it, the
-response starts there, initially showing the thinking indicator. Text, cards and CTAs share the
-same turn position, including when cards replace the thinking indicator. Streaming and card-state
-updates do not repeatedly scroll the transcript or override a user's subsequent manual scrolling.
-A turn that starts while the user is scrolling does not move the transcript, including after
-rotation.
+Set `behavior.chat.enableAutoScroll` to `true` in the theme to navigate once to the start of
+each new typed or handoff turn. For a handoff with `localMessage`, that agent-attributed message
+is the turn's start; otherwise the thinking indicator starts the turn. Streaming, card replacement,
+and response shrinkage keep the turn anchored only until the user scrolls. A turn that arrives
+during a drag or fling does not take over, including after rotation; a fresh reopen navigates
+to the current turn. When omitted or `false`, the transcript still scrolls to the latest user
+message and a final reply immediately following it has a viewport-height minimum.
+`behavior.autoScrollToBottom` is retained for compatibility and does not change either mode.
 
 ---
 
