@@ -15,9 +15,14 @@ package com.adobe.marketing.mobile.concierge.utils.markdown
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextDecoration
+import com.adobe.marketing.mobile.concierge.ui.components.messages.ConciergeResponseList
 import com.adobe.marketing.mobile.concierge.ui.theme.ConciergeMessageColors
 import com.adobe.marketing.mobile.concierge.ui.theme.ConciergeTheme
 import com.adobe.marketing.mobile.concierge.ui.theme.ConciergeThemeColors
@@ -208,6 +213,40 @@ class MarkdownParserComposeTest {
 
         composeTestRule.runOnIdle {
             assertEquals(Color(0xFF00FF00), renderedResults.last().spanStyles.single().item.color)
+        }
+    }
+
+    @Test
+    fun responseList_usesConfiguredHeadingColor_andRecomputesWhenThemeChanges() {
+        val listTokens = MarkdownTokenizer.tokenize("- ### Parking options")
+            .filter { it.type == TokenType.LIST }
+        val themeState = mutableStateOf(themeWithHeadingColor("#FF0000"))
+
+        composeTestRule.setContent {
+            ConciergeTheme(theme = themeState.value) {
+                ConciergeResponseList(
+                    listTokens = listTokens,
+                    handleLink = { _, _ -> }
+                )
+            }
+        }
+
+        for ((hex, expectedColor) in listOf(
+            "#FF0000" to Color(0xFFFF0000),
+            "#00FF00" to Color(0xFF00FF00)
+        )) {
+            composeTestRule.runOnIdle { themeState.value = themeWithHeadingColor(hex) }
+
+            val layouts = mutableListOf<TextLayoutResult>()
+            composeTestRule.onNodeWithText("Parking options")
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+
+            val rendered = layouts.single().layoutInput.text
+            assertEquals("Parking options", rendered.text)
+            val headingSpan = rendered.spanStyles.single()
+            assertEquals(0, headingSpan.start)
+            assertEquals(rendered.length, headingSpan.end)
+            assertEquals(expectedColor, headingSpan.item.color)
         }
     }
 
